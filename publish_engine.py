@@ -7,10 +7,10 @@ def inventory(root):
     for p in sorted(Path(root).rglob('*')):
         rel=p.relative_to(root)
         if any(x in {'.git','DerivedData','.build','__MACOSX'} for x in rel.parts): continue
-        if p.is_symlink(): blocked.append(str(rel)); continue
+        if p.is_symlink(): blocked.append(rel.as_posix()); continue
         if not p.is_file(): continue
         if p.name.lower().startswith('.env') or p.suffix.lower() in {'.p12','.pfx','.pem','.key','.mobileprovision','.ipa'} or p.stat().st_size>=100*1024*1024:
-            blocked.append(str(rel)); continue
+            blocked.append(rel.as_posix()); continue
         files.append(rel)
     return files,blocked
 

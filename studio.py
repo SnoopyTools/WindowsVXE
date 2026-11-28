@@ -1,3 +1,4 @@
+import project_tools  # noqa: F401  (normalises the temp folder on Windows first)
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path

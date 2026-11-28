@@ -54,7 +54,7 @@ def reviewed_files(root):
     files,blocked=inventory(root)
     allowed=[]
     for p in files:
-        if p.parts[0].lower()=='.github':blocked.append(str(p))
+        if p.parts[0].lower()=='.github':blocked.append(p.as_posix())
         else:allowed.append(p)
     return allowed,blocked
 

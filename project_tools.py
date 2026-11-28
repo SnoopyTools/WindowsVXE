@@ -4,6 +4,21 @@ import json, re, zipfile
 
 _RESERVED=re.compile(r'^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])$',re.I)
 
+
+def _long_tempdir():
+    """Windows may report TEMP in 8.3 form (C:\\Users\\RUNNER~1\\...). Path safety checks compare
+    paths with their resolved form, so use the resolved, long form for every temporary folder."""
+    import tempfile
+    try:
+        long = str(Path(tempfile.gettempdir()).resolve())
+        if long != tempfile.gettempdir():
+            tempfile.tempdir = long
+    except OSError:
+        pass
+
+
+_long_tempdir()
+
 def portable_component(p):
     return bool(p and p not in ('.','..') and not p.endswith(('.', ' ')) and not _RESERVED.fullmatch(p.split('.')[0].rstrip()) and not any(ord(c)<32 or c in '<>:"|?*\\' for c in p))
 
@@ -51,6 +66,7 @@ def safe_extract(z,root):
     root=Path(root).resolve(); entries=[]; kinds={}; spellings={}; explicit=set(); total=0
     for i in z.infolist():
         name=i.filename
+        if '\\' in getattr(i,'orig_filename',name):raise ValueError('Unsafe ZIP path: '+i.orig_filename)
         parts=name.rstrip('/').split('/')
         if not name or any(not portable_component(p) for p in parts):
             raise ValueError('Unsafe ZIP path: '+name)
