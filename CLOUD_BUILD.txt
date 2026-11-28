@@ -1,0 +1,101 @@
+VISUAL XCODE STUDIO v0.80 — CLOUD BUILD RELEASE CANDIDATE
+
+Status: local release candidate. No actual GitHub/macOS workflow, Apple SDK
+build, Apple signing or native Windows execution has been verified here.
+
+Windows prerequisites: Python 3.10+ with Tkinter, Git for Windows, GitHub CLI
+(gh) on PATH. Start with START.bat. The existing editor and feature-removal
+functions are retained. No additional Python runtime dependencies.
+
+QUICK START (UNSIGNED FIRST)
+1. Import the existing iOS project (ZIP/folder) into Studio. Studio edits
+   a working copy, not the original. Save your intended modifications.
+2. Open GitHub Actions > Guided cloud build and IPA export.
+3. Click GitHub login. On Windows this opens a console and browser for
+   GitHub's own OAuth flow. Finish there, then Check login. GitHub CLI owns
+   credential storage. If already authenticated but lacking workflow scope,
+   use gh auth refresh --hostname github.com --scopes workflow in a terminal.
+4. Enter owner/repository. Choose Existing for a nonempty repository, or
+   Create private for a new repository initialized with a README. Prefer a
+   dedicated private repo. Public existing repositories expose submitted files.
+5. Choose the detected shared project/workspace and scheme (target names are
+   hints read from scheme XML), or enter them manually. Share the scheme in
+   the original Xcode source if it is missing. The workflow also runs
+   xcodebuild -list -json remotely. Projects without an Xcode project/workspace
+   are not automatically converted into one.
+6. Choose unsigned, macOS runner and Xcode version (default recommended).
+   A specified version must exist on the selected runner. Runner images
+   change; see https://github.com/actions/runner-images for available versions.
+7. Review and build. Select a destination folder. Review the frozen file
+   inventory, exclusions, repository and generated workflow; confirm upload.
+   Exclusions are filename-based, not comprehensive secret detection. Never
+   upload untrusted source or embedded secrets. The selected generated workflow
+   is included, while imported .github files are excluded in this new path.
+8. Studio registers the versioned workflow on the default branch if absent,
+   refuses to overwrite differing content, pushes a new isolated snapshot
+   branch, confirms the remote commit matches its local Git commit, dispatches
+   a correlated run and polls status/job/step information. GitHub may bill you
+   for runner usage. GitHub branch rules, permissions, disabled Actions and
+   workflow registration delays can cause errors.
+9. Artifacts and logs are saved under your selected folder/run-ID/. The JSON
+   report lists hashes, metadata, validation and remote status. An unsigned
+   IPA is an archive of a device build; it is not directly installable.
+10. Use View diagnostics to jump to a uniquely matching source file. Review
+    the current source against the snapshot if you have since made edits.
+    Use Inspect IPA to inspect a local IPA without uploading it.
+
+SIGNED BUILD (OPTIONAL, SINGLE APP / AD HOC)
+Use a paid Apple Developer account, a valid Apple Distribution PKCS#12 file
+with private key, its password, and an unexpired explicit ad hoc provisioning
+profile with registered devices matching the desired bundle identifier.
+Create the dedicated private repository first, then configure an ios-signing
+GitHub environment with appropriate approvals/branch restrictions. Studio
+will not create or weaken that protected environment automatically.
+In the guided panel use Upload signing secrets. Select the certificate and
+profile and enter the password in the masked prompt. Values are passed via
+stdin to gh secret set --env ios-signing; never CLI arguments or source files.
+Three environment secrets are updated: IOS_CERTIFICATE_BASE64,
+IOS_CERTIFICATE_PASSWORD, IOS_PROFILE_BASE64. The update is not atomic; on
+failure, re-enter all three. Existing values cannot be recovered. Python
+cannot guarantee erasure of in-memory strings. GitHub secret size limits apply.
+Signing workflow resolves packages before importing the certificate, creates
+an ephemeral keychain, checks profile type/expiry/application identifier,
+archives and exports with release-testing (ad hoc), cleans up the keychain
+and verifies the exported app with macOS codesign --verify --deep --strict.
+Only sign trusted code; Xcode build scripts can access signing material.
+The local report requires signature files, an embedded profile and a matching
+remote signature-verification.json (hash, commit, run ID and bundle ID).
+This is a report from the workflow, not an independent cryptographic proof on
+Windows. It does not prove device installability or provisioning entitlement
+compatibility. Multiple signing profiles, app extensions, automatic signing,
+App Store export and arbitrary bundle-ID rewriting are not supported.
+
+RECOVERY
+- If creation or registration succeeds but later steps fail, the new repo,
+  workflow registration or snapshot branch may remain. No automatic deletion
+  is attempted. Existing default branch source is not replaced.
+- If workflow registration is blocked by rules or conflicts, use a dedicated
+  repo or arrange an authorized review of the generated workflow. Existing
+  completely empty repos require an initial commit before using Existing mode.
+- If dispatch fails, check the Actions tab; do not blindly redispatch after
+  an ambiguous network error. The run correlation ID may identify the run.
+- If monitoring/download fails, use Retrieve previous run and enter run ID,
+  snapshot branch, exact SHA, kind and bundle ID (for signed). It resumes
+  without starting another build. Retry outputs use separate directories.
+- If compilation fails, inspect build.log and uploaded package/build logs;
+  use the diagnostics table, fix the working copy and submit a fresh snapshot.
+- Existing Apple validation and simulator workflows remain separate. The
+  guided build excludes imported .github files and does not automatically
+  submit feature-removal validation pairs. Existing validation tests remain
+  synthetic; a live paired Apple SDK test still needs a macOS run.
+
+LIMITATIONS
+The demo contains interface snippets, not a complete Xcode project. The local
+IPA inspector checks archive integrity, safe names, a single root app, plist,
+bundle identifier, executable presence and Mach-O magic; it is not a full
+Mach-O parser or an iOS signature validator. Some legitimate archives with
+symlinks are rejected conservatively. The shared scheme detector is static
+and cannot discover every Xcode-generated scheme or workspace hierarchy.
+Private SPM dependencies may need separately configured authentication.
+The GUI smoke tests use Linux/Xvfb and mock remote calls; no Windows .exe or
+installer has been built or run in this development session.

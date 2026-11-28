@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "frozen": false,
+  "resources": 8,
+  "tools": [
+    "git",
+    "swiftc"
+  ]
+}

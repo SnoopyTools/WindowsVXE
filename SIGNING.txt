@@ -1,0 +1,50 @@
+OPTIONAL SIGNED IPA — v0.25 RC
+This is a template for a single-app ad hoc distribution build, not a tested
+macOS signing service. It needs a paid Apple Developer membership, Apple
+Distribution certificate with private key (.p12), and an explicit ad hoc
+provisioning profile matching the bundle identifier and registered devices.
+Apps with extensions are supported from v1.0 RC2 (see APPS WITH EXTENSIONS below).
+Automatic signing and App Store export are not supported.
+
+1. Use a private GitHub repository containing only trusted source and workflows.
+2. In Settings > Environments create ios-signing, ideally with required reviewer
+   approval and deployment branch restrictions (where supported by your plan).
+3. Add environment secrets IOS_CERTIFICATE_BASE64 (base64 of .p12),
+   IOS_CERTIFICATE_PASSWORD, IOS_PROFILE_BASE64 (base64 of mobileprovision).
+   Never commit these values or files. Do not paste them into the editor.
+4. Use GitHub build setup and opt into the signed workflow. Publish it to the
+   default branch after reviewing it. Publish the intended source snapshot.
+5. Open GitHub Actions panel, set repository, branch, project/workspace,
+   shared scheme and exact bundle identifier. Start signed IPA build.
+6. Check logs and download signed-ios-ipa artifact if successful.
+
+The workflow uses Xcode release-testing export (ad hoc). It has not been run
+on GitHub macOS. Project-specific signing settings may need adjustments.
+Only sign code you trust: build scripts can access signing material during
+compilation. Revoke compromised certificates. Never use public untrusted PRs.
+
+v0.80 guided build update: see CLOUD_BUILD.txt. Use Guided cloud build and IPA
+export > Upload signing secrets to send the three values directly to an
+existing protected ios-signing environment via GitHub CLI stdin. The new
+signed template performs profile expiry/type checks and codesign verification
+of the exported app, and emits a hash-bound report. None of this constitutes
+an independently verified live Apple signing result in this release candidate.
+
+
+APPS WITH EXTENSIONS (v1.0 RC2)
+Widgets, share/notification extensions, watch apps and other nested bundles each
+need their own explicit ad hoc provisioning profile (same team, same devices).
+In Guided cloud build > Upload signing secrets, answer Yes to "Does this app
+include extensions?" and select every extension profile. Studio zips them into
+one extra secret, IOS_EXTENSION_PROFILES_BASE64 (48 KB GitHub limit). Uploading
+without extensions deletes that secret so stale profiles are never reused.
+The workflow (visual-xcode-studio-signing-v3.yml) then archives without
+signing and runs the embedded resign_ipa.py: frameworks and dylibs are signed
+with the identity, every .appex / nested .app with the profile whose bundle ID
+matches its Info.plist, the main app last; entitlements come from each profile
+with get-task-allow forced off. A bundle with no matching profile, a wildcard,
+expired, development or different-team profile stops the build with a clear
+message. The verify step now also checks every extension is provisioned.
+Tested here with mock bundles and profiles (test_resign_ipa.py), bash -n and a
+byte-for-byte check that the embedded script equals resign_ipa.py. Not yet run
+on a real Mac with a real certificate.

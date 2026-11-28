@@ -1,0 +1,14 @@
+Fresh v0.68 baseline: 324 tests and 23 subtests passed.
+v0.69: 331 tests and 23 subtests passed, including seven new resource tests. Python compileall passed. 11 GUI smoke scripts executed under Linux Xvfb (see results below). Initial broad JSON scanning caused eight regression failures; generic JSON was excluded and full suite rerun successfully. No real Apple SDK, GitHub runner or native Windows testing. Resource name matching may reject valid deletions and cannot prove runtime reachability. No automatic resource deletion.
+gui_batch_smoke.py.status: 0
+gui_conditional_rows_smoke.py.status: 0
+gui_dynamic_smoke.py.status: 0
+gui_expanded_row_smoke.py.status: 0
+gui_expression_smoke.py.status: 0
+gui_navigation_smoke.py.status: 0
+gui_nested_loop_smoke.py.status: 0
+gui_nested_smoke.py.status: 0
+gui_row_smoke.py.status: 0
+gui_smoke.py.status: 0
+gui_uikit_smoke.py.status: 0
+gui_smoke.py: see execution result in session

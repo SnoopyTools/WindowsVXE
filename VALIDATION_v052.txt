@@ -1,0 +1,1 @@
+Baseline: 191 passed, 23 subtests. Updated: 199 passed, 23 subtests. Nine existing GUI smoke scripts passed under Xvfb. New creation/removal GUI workflow not independently exercised.

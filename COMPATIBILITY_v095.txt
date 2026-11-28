@@ -1,0 +1,53 @@
+Visual Xcode Studio v0.95 — compatibility and stability RC
+
+Changes from v0.90:
+* Source editor now retains the exact loaded bytes, checks disk contents before
+  saving, refuses a stale write and provides File > Reload source from disk.
+  Reload asks before discarding unsaved text. Opening a different file resets
+  Tk's internal undo stack so Ctrl+Z cannot insert the previous file's contents.
+* Visual edits use the reviewed transaction system, including single-file edits.
+  In-memory undo records actual before/after bytes; undo refuses unrelated edits
+  and restores mixed line endings and completely deleted contents exactly.
+  Source edits preserve the dominant original newline convention; if a mixed
+  file is edited, it is normalized to that convention. A no-op save preserves
+  bytes unchanged. Undo remains session-only; manual typing is not journaled.
+* Directory imports validate Windows-compatible filenames and case-insensitive
+  conflicts before copying a directory's contents. Links and Windows reparse
+  points are excluded, along with generated directories. This conservative rule
+  may omit cloud placeholders and linked dependency files: inspect the copy.
+* Invalid asset metadata is treated as unavailable instead of raising a preview
+  exception. Literal asset names are not interpreted as glob patterns.
+* Lexical project indexing uses precomputed line offsets and bounded declaration
+  scans rather than repeatedly counting entire prefixes/slicing suffixes.
+* ZIP export rejects links in the working copy; legacy workflow generation
+  checks destinations and uses atomic file replacement. These checks are not a
+  sandbox for a malicious concurrent process swapping paths during operations.
+
+Local validation: v0.90 archive CRC passed, 412 tests and 23 subtests passed.
+Updated suite: 438 tests and 23 subtests passed. All 15 Tk GUI smoke scripts
+passed on Linux/Xvfb; cloud and interactive simulator responses remain mocked.
+New GUI exercise: import two source files, save CRLF source, switch files,
+verify Tk undo isolation, edit/undo a visual label, refuse stale source write,
+reload, export, refuse linked export/workflow paths, verify original bytes.
+26 additional regression test cases cover stale writes, exact byte undo,
+newline styles, Windows names, folder case collisions, unsafe paths, malformed
+asset metadata and indexing of a generated 25-file/2,525-declaration project.
+All nine bundled Swift demo files passed real Linux Swift 6.2.1 frontend parse
+checks; this checks syntax only, not Apple framework semantics or compilation.
+Source-mode desktop self-test passed (frozen=false, 7 bundled resource paths).
+Python compileall passed. No native Windows, live GitHub macOS run, Apple SDK,
+actual remote simulator or IPA signing verification took place. No external
+repository or credentials were modified. No independent third-party iOS project
+was compiled or compatibility-certified; the fixtures are bundled/generated.
+
+Performance measurement in this Linux container: same 18,000-declaration
+synthetic Swift file, same lexer, median of three runs for each version.
+v0.90 2.711 s; v0.95 0.123 s; ~22.1x speedup for this indexing workload only.
+Symbol results (including offsets and line numbers) matched exactly. This does
+not measure full GUI responsiveness or establish real-world performance.
+
+Remaining release gates: actual Windows portable/installer workflow and tests;
+live unsigned and signed IPA builds with genuine credentials where applicable;
+paired Apple SDK validation on actual project; interactive Mac simulator test;
+independent real-world SwiftUI/UIKit project corpus and compatibility testing.
+The RC is not a production v1.0 release.

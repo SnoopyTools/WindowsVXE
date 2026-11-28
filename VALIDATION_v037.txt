@@ -1,0 +1,10 @@
+Visual Xcode Studio v0.37 — validation
+Baseline: 113 passed (3.54s), pytest.
+Final: 124 passed, 6 subtests passed (1.89s), pytest.
+Final: 124 tests, OK (1.528s), unittest discover.
+Python compileall: exit 0.
+Tk smoke: Xvfb, Studio instantiated, demo imported, expanded preview opened,
+canvas labels asserted: First card, Second card, Enabled • On, Enabled • Off.
+Tests are synthetic and do not demonstrate general real-world compatibility.
+Not verified: Windows native packaging, installer execution, iOS compilation,
+IPA signing, remote simulator, arbitrary application behaviour.

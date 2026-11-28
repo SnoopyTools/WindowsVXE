@@ -1,0 +1,4 @@
+Baseline v0.39: 136 tests passed.
+v0.40: 141 tests passed, including five real Swift compiler tests covering cross-file dependency failure, valid removal, invalid baseline, stale source and unavailable compiler.
+Existing GUI smoke passed under Xvfb; Python compilation passed.
+Strict dialog itself not exercised by GUI smoke. Native Windows packaging, Apple SDK builds, signing and live remote simulator not verified.

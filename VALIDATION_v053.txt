@@ -1,0 +1,1 @@
+204 pytest tests and 23 subtests passed. Nine existing GUI smoke scripts passed under Xvfb. Python compilation passed. Native Windows and Apple SDK not tested.

@@ -1,0 +1,23 @@
+v0.90 Windows Distribution RC — local independent verification
+Input: VisualXcodeStudio_v0.85_Remote_Simulator_RC.zip; original unchanged.
+Baseline ZIP integrity passed; pytest: 399 passed, 23 subtests passed.
+Updated: pytest 412 passed, 23 subtests passed, zero failures (13 added).
+All 14 GUI smoke scripts passed using Tkinter under Linux/Xvfb.
+Source-mode --self-test passed: actual Tk demo, seven resource paths,
+persistent workspace registration, source isolation and tool detection.
+The report explicitly records frozen=false. Python compileall passed.
+Windows packaging YAML parsed; required steps checked. Initial ad hoc check
+expected 12 steps incorrectly; corrected to check named steps (13 present).
+Actual process interruption: child os._exit(77) after first of two file
+replacements; next process restored exact original bytes incl. CRLF, removed
+recorded staged files and journal. Conflict case preserved unexpected bytes.
+Atomic save injected failure, workspace lock/reopen, settings, export origin
+protection and dependency detection tests passed. Existing tests unchanged.
+
+No native Windows runtime, PowerShell, Inno Setup or PyInstaller installed in
+this Linux environment; no compiled EXE or installer is supplied. The Windows
+workflow and frozen/installed smoke test are implemented but not executed.
+No live GitHub dispatch, Mac, Apple SDK, signed IPA or remote simulator test.
+Remote responses in existing GUI tests are synthetic. No credentials or
+remote repositories modified. Persistent project copies and recovery are local
+implementations; not exhaustive power-loss guarantees. See WINDOWS_DISTRIBUTION.txt.

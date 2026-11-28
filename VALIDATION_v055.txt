@@ -1,0 +1,5 @@
+Baseline v0.54 rerun: 212 tests and 23 subtests passed.
+v0.55: 215 tests and 23 subtests passed; all ten GUI smoke scripts passed on Linux Xvfb.
+Updated UIKit smoke additionally toggles intrinsic sizing, checks both frame results and verifies unchanged XML.
+Python compileall passed. Intrinsic sizes are estimates, opt-in, and not Apple SDK measurements.
+Greedy priority solving, cross-hierarchy constraints, nested safe areas, multiline text, native Windows and Apple SDK validation remain limitations.

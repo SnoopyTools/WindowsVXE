@@ -1,0 +1,2 @@
+Fresh v0.64 extraction: 288 pytest tests and 23 subtests passed.
+v0.65: 294 pytest tests and 23 subtests passed. All 11 GUI smoke scripts passed under Linux Xvfb, including the expanded batch discovery GUI test. Python compileall passed. Discovery tests use constructed compiler index fixtures; no live Apple SDK build or native Windows execution was performed. Discovery is read-only and range-based, not automatic transitive feature deletion. Original archive unchanged.

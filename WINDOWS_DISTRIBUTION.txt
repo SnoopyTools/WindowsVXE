@@ -1,0 +1,57 @@
+Visual Xcode Studio v0.90 — Windows distribution release candidate
+
+SOURCE RUN: Extract the archive to a separate directory. START.bat needs Python
+3.10+ with Tkinter; it runs the normal persistent-workspace application.
+
+BUILD ON WINDOWS: Install Python 3.12 with Tkinter, then from the source folder:
+  python -m pip install -r requirements-build.txt
+  BUILD_WINDOWS.bat
+This creates dist\VisualXcodeStudio\VisualXcodeStudio.exe and its supporting
+_internal directory. Keep the complete folder together. End users of that
+frozen build should not need Python. Git, GitHub CLI, OpenSSH and optional
+Swift remain external tools; see Help > Environment and dependencies.
+
+INSTALLER: With Inno Setup 6 installed, compile installer.iss using ISCC.exe.
+The output is dist\installer\VisualXcodeStudio-Setup.exe. It installs for the
+current user and supplies Start menu and optional desktop shortcuts. It is not
+Authenticode-signed; Windows may display reputation warnings. Uninstall is
+designed to retain user projects/settings. These operations are not yet tested
+on Windows.
+
+GITHUB WINDOWS BUILD: Push this complete source tree (including hidden .github
+folder) to a repository you control. In Actions, choose Package Windows editor
+and Run workflow. It runs regression/GUI tests, freezes the executable, runs
+that executable with --self-test, builds the installer, tests installation,
+installed executable and uninstall, then uploads portable/installer artifacts
+and test reports including SHA-256 hashes. The artifact upload is gated on
+success. The hosted workflow requires Inno Setup 6 on the runner; if it is
+missing the build fails explicitly. No workflow has been dispatched here.
+
+WORKING COPIES: Normal launch stores projects under
+%LOCALAPPDATA%\VisualXcodeStudio\projects (Linux: XDG_DATA_HOME or ~/.local/share).
+File > Saved working copies reopens edits without importing the original again.
+Each import is a separate working copy, including ZIP and demo imports. The
+original source path is recorded locally only to prevent export over it; no
+credential settings are stored. File > Export ZIP now stages and verifies the
+archive before replacing the destination, rejecting exports inside workspace
+storage or the original imported folder/archive. Window geometry and the
+Validate edits preference persist. An OS-level lock prevents simultaneous
+normal launches using the same data directory. Source edits are saved on Save,
+file switch, import or normal close; unsaved keystrokes can be lost in a crash.
+Undo history is session-only and is reset on reopening a saved project.
+
+RECOVERY: Reviewed multi-file removals, their undo, and reviewed storyboard
+changes have a durable pre-commit journal outside the project. If the process
+terminates before journal cleanup, reopen File > Saved working copies and
+confirm recovery. Recovery restores exact pre-edit bytes and removes recorded
+staging files. If any file has unexpected bytes, it refuses to overwrite and
+preserves the journal for manual investigation. A crash after all replacements
+but before journal deletion can cause recovery to roll back an otherwise
+completed edit. A crash during preparation before the journal is written can
+leave untracked temporary files; a power failure, filesystem corruption,
+external concurrent writers and every possible interruption are not covered.
+Back up working copies; no automatic project deletion is implemented.
+
+The installer and Windows workflow are authored and statically checked, not
+verified Windows executables. Live GitHub macOS compilation, Apple SDK paired
+validation, signing, and remote Mac simulator also remain unverified.

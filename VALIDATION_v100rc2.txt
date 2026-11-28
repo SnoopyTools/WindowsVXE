@@ -1,0 +1,48 @@
+Visual Xcode Studio 1.0 RC2 — validation (run in a Linux container)
+=================================================================
+Environment: Python 3.13 on Linux, no Tkinter, no Swift toolchain, no macOS,
+no Windows. GUI code was driven through tests_support/headless_tk (a
+stand-in that keeps real widget state), NOT real Tk.
+
+RC1 AS RECEIVED
+- pytest: 447 collected, 435 passed, 12 skipped (RC1 reported "447 passed";
+  12 were skips needing swiftc/macOS). unittest discovery alone finds 250.
+- Static check (pyright): no undefined names or bad calls; 2 type-checker
+  false positives only.
+- desktop self-test and local release acceptance (prepare/review/apply/undo):
+  passed.
+- RC1's own GUI smoke tests could not be judged here (they inspect real Tk
+  widget trees); 6 of 15 passed under the stand-in, the rest failed on
+  stand-in limits, not app logic. They run on real Tk in the Windows CI job.
+- Found: RC1's smoke fixtures contain invalid Swift (two statements on one
+  line); removal_engine.candidates was quadratic (3-4 s per feature plan on
+  CodeEdit).
+
+RC2 VERIFIED HERE
+- pytest: 489+ passed, 13 skipped, 23 subtests (all RC1 tests still pass).
+- Parser: 1,796 Swift files / 13 projects, 0 errors, 461k nodes, no span
+  violations.
+- New preview: all 690 corpus views and 1,159 alerts/sheets/menus render, 0
+  failures.
+- RC1 GUI scenarios replayed on the new engine (test_rc1_parity.py): 6/6.
+- RC1 engines crash sweep: index, screen candidates, navigation links,
+  element extraction and 849 feature-removal plans over the corpus: 0
+  crashes, 0 timeouts. Optimised candidates() output identical to RC1 on all
+  13 projects; worst feature plan on CodeEdit 4 s+ -> 0.24 s.
+- Persistent undo + crash draft recovery: store tests and a full restart
+  scenario.
+- Unused assets: synthetic edge cases plus real projects (196 sets checked; 4
+  flagged in Food Truck/CodeEdit, all confirmed unreferenced by grep; 0 false
+  positives).
+- Extension signing: inside-out order, per-bundle profiles/entitlements and
+  refusal cases with mock bundles; workflow YAML parses, bash -n on all run
+  blocks, embedded script byte-identical to resign_ipa.py.
+- Self-test (headless): ok, 9 resources, new preview draws the demo.
+- Windows workflow YAML parses; adds Inno Setup fallback and Releases.
+
+NOT VERIFIED (needs your GitHub/PC/Mac)
+- Real Tk appearance and behaviour on Windows (first real run: START.bat or
+  the Windows CI job, which runs every gui_*smoke.py on real Tk).
+- Frozen .exe, installer, install/uninstall, Releases upload.
+- Any GitHub macOS build, unsigned or signed IPA, extension re-signing with a
+  real certificate, Apple SDK feature-removal gate, remote simulator.

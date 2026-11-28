@@ -1,0 +1,2 @@
+Baseline: 124 tests passed from v0.37. Updated: 131 tests passed (124 existing, 7 new).
+Python compileall passed. Linux Xvfb GUI smoke: imported demo, selected ComponentPreviewView, enabled expanded mode, verified live toggle update and constant binding read-only. Windows and remote macOS not exercised.

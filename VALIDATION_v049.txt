@@ -1,0 +1,1 @@
+181 passed, 16 subtests passed (pytest on Linux). Seven GUI smoke scripts passed under Xvfb including conditional row updates. Windows and Apple SDK not tested.

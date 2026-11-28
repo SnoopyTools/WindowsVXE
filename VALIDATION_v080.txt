@@ -1,0 +1,24 @@
+v0.70 independent baseline (uploaded archive):
+ZIP testzip: None (187 archive entries)
+pytest: 338 passed, 23 subtests passed, 0 failures
+11/11 GUI smoke scripts exit 0 (Linux, Xvfb)
+Python compileall: passed
+
+v0.80 Cloud Build RC:
+pytest: 369 passed, 23 subtests passed, 0 failures
+31 additional regression cases; prior synthetic IPA fixture strengthened to
+include plist and Mach-O marker. Existing tests retained.
+12/12 GUI smoke scripts exit 0 (Linux, Xvfb), including new guided build
+window with simulated GitHub backend and a frozen snapshot test.
+Python compileall: passed.
+Unsigned, signed and existing Apple validation YAML parsed with PyYAML;
+all embedded bash scripts syntax checked with bash -n.
+Real local Git bare-repository snapshot publication and commit comparison
+passed; original source content remained unchanged by the publisher.
+GitHub API/CLI responses, signature reports and IPA fixtures in tests are
+synthetic. No live GitHub dispatch, Apple SDK compilation, signed IPA export,
+actual codesign execution, or native Windows test has occurred.
+No gh CLI or xcodebuild installed in this Linux environment. Available GitHub
+connector actions do not expose a workflow dispatch operation. No user repo
+or signing credentials were modified in this session.
+The workflow shell syntax tests are not macOS execution or actionlint checks.

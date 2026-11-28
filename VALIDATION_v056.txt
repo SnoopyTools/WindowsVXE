@@ -1,0 +1,4 @@
+Independent baseline: 215 pytest tests and 23 subtests passed.
+v0.56: 220 pytest tests and 23 subtests passed. All ten GUI smoke scripts passed under Linux Xvfb (UIKit smoke rerun after correcting the fixture's fixed-width expectation for the GUI device size). Python compileall passed.
+New tests cover cross-branch anchors, nested explicit margin guides, margin attributes, conflicting constraints, and unspecified margin diagnostics. GUI verifies nested margin layout and unchanged XML.
+Whole-tree solving is limited to 100 non-root views, uses greedy priorities and iterative inequality feasibility, and conservatively retains all saved child frames on unsupported constraints or required conflict. Explicit margins only, left-to-right; no nested safe-area propagation. Native Windows and Apple SDK behavior not tested.

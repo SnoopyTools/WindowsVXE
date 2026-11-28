@@ -1,0 +1,58 @@
+name: Visual Xcode Studio simulator screenshot
+run-name: Visual Xcode Studio ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Optional Visual Xcode Studio build correlation ID
+        required: false
+        type: string
+      project_path:
+        description: Relative path to .xcodeproj or .xcworkspace
+        required: true
+        type: string
+      scheme:
+        description: Shared Xcode scheme
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  screenshot:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and launch in simulator
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          SCHEME: ${{ inputs.scheme }}
+        run: |
+          set -euo pipefail
+          case "$PROJECT_PATH" in
+            *.xcworkspace) flag=-workspace ;;
+            *.xcodeproj) flag=-project ;;
+            *) echo 'Expected project/workspace'; exit 1 ;;
+          esac
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((v["udid"] for k,vs in reversed(list(d.items())) if "iOS" in k for v in vs if v["name"].startswith("iPhone")), ""))')
+          test -n "$DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcodebuild "$flag" "$PROJECT_PATH" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/vxs-simulator" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/simulator.log"
+          PRODUCTS="$RUNNER_TEMP/vxs-simulator/Build/Products/Debug-iphonesimulator"
+          apps=( "$PRODUCTS"/*.app )
+          test "${#apps[@]}" -eq 1 && test -d "${apps[0]}" || { echo 'Expected exactly one app product'; exit 1; }
+          APP="${apps[0]}"
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 5
+          xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/app-screenshot.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-preview
+          path: |
+            ${{ runner.temp }}/app-screenshot.png
+            ${{ runner.temp }}/simulator.log
+          if-no-files-found: warn

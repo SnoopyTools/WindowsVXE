@@ -1,0 +1,13 @@
+................................................. [ 25%]
+........................................................................ [ 63%]
+......................................................................   [100%]
+191 passed, 23 subtests passed in 2.67s
+Conditional row GUI smoke passed
+Dynamic content GUI smoke passed
+Expanded generated row physical canvas event passed
+Expression GUI smoke passed
+GUI navigation and back smoke passed
+Nested expanded row physical canvas event passed
+Nested layout GUI smoke passed
+Nested layout GUI smoke passed
+GUI smoke passed

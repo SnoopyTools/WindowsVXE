@@ -1,0 +1,17 @@
+v0.69 baseline:
+331 passed, 23 subtests passed in 3.45s
+v0.70 RC:
+338 passed, 23 subtests passed in 3.51s
+gui_batch_smoke.py: 0
+gui_conditional_rows_smoke.py: 0
+gui_dynamic_smoke.py: 0
+gui_expanded_row_smoke.py: 0
+gui_expression_smoke.py: 0
+gui_navigation_smoke.py: 0
+gui_nested_loop_smoke.py: 0
+gui_nested_smoke.py: 0
+gui_row_smoke.py: 0
+gui_smoke.py: 0
+gui_uikit_smoke.py: 0
+Python compileall: passed
+Synthetic compiler indexes and receipts; no actual Apple SDK, GitHub or Windows execution. GUI under Linux Xvfb. Seven new integration cases; expanded existing GUI test.

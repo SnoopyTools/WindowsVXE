@@ -1,0 +1,6 @@
+Fresh v0.62 baseline: 274 pytest tests and 23 subtests passed.
+v0.63: 280 pytest tests and 23 subtests passed; 10 GUI smoke scripts passed under Xvfb.
+Python compileall passed. Six new test cases cover storyboard dependencies, partial
+reference and Unicode declaration deletions, distinct USRs and empty identities.
+No live GitHub macOS run or native Windows execution performed. New semantic cases
+use constructed index fixtures; existing suite includes compiler index integration.

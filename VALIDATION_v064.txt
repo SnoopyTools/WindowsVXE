@@ -1,0 +1,3 @@
+Fresh v0.63 archive: 280 pytest tests and 23 subtests passed.
+v0.64: 288 pytest tests and 23 subtests passed; all 11 GUI smoke scripts passed under Xvfb; Python compileall passed.
+New GUI smoke exercises range selection across files, dependency review, diff and absence of direct apply bypass; file selection mocked, compiler index fixture constructed. No live Apple build, receipt-driven GUI commit or native Windows execution tested. Explicit ranges only, no automatic feature discovery.

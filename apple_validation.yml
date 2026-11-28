@@ -1,0 +1,22 @@
+name: Paired Apple SDK validation
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build both isolated snapshots
+        run: python3 apple_gate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-validation
+          path: |
+            validation-receipt.json
+            baseline.log
+            proposed.log

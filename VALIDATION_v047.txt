@@ -1,0 +1,1 @@
+174 tests passed, 16 subtests passed. Five Tk GUI smoke scripts passed under Xvfb; new row smoke verifies canvas binding registration and invokes handler directly. Windows and Apple SDK not tested.

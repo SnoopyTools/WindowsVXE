@@ -1,0 +1,12 @@
+{
+  "mode": "local-preparation",
+  "host": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "commit": "",
+  "run_id": "",
+  "checks": {
+    "prepare_review_apply_undo": "passed"
+  },
+  "signed_ipa": "not-run",
+  "native_windows": "not-run",
+  "remote_interactive_simulator": "not-run"
+}

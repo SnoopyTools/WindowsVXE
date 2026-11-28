@@ -1,0 +1,91 @@
+name: Package Windows editor
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-build.txt
+      - run: python -m pytest -q
+      - name: GUI smoke tests
+        shell: pwsh
+        run: |
+          Get-ChildItem gui_*smoke.py | ForEach-Object {
+            python $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - shell: cmd
+        run: BUILD_WINDOWS.bat
+      - name: Test actual frozen GUI and bundled resources
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/reports | Out-Null
+          ./scripts/Test-WindowsPackage.ps1 -Executable dist/VisualXcodeStudio/VisualXcodeStudio.exe -Report dist/reports/portable.json
+      - name: Build per-user installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup --no-progress -y; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 could not be installed on the runner' }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test install, installed GUI and uninstall
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'VXS Installed Smoke'
+          $setup = Start-Process -FilePath dist/installer/VisualXcodeStudio-Setup.exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $target + '"')) -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Installer failed' }
+          try {
+            ./scripts/Test-WindowsPackage.ps1 -Executable (Join-Path $target 'VisualXcodeStudio.exe') -Report dist/reports/installed.json
+          } finally {
+            $uninstall = Start-Process -FilePath (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
+            if (Test-Path (Join-Path $target 'VisualXcodeStudio.exe')) { throw 'Uninstall left executable behind' }
+          }
+      - name: Generate SHA256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist/VisualXcodeStudio,dist/installer -File -Recurse
+          $files | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath((Resolve-Path dist).Path,$_.FullName))" } | Set-Content -Encoding utf8 dist/reports/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VisualXcodeStudio-Windows
+          path: dist/VisualXcodeStudio/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VisualXcodeStudio-Installer
+          path: dist/installer/VisualXcodeStudio-Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VisualXcodeStudio-Windows-Test-Reports
+          path: dist/reports/
+          if-no-files-found: warn
+      - name: Zip portable build
+        shell: pwsh
+        run: Compress-Archive -Path dist/VisualXcodeStudio/* -DestinationPath dist/VisualXcodeStudio-Windows-portable.zip -Force
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $tag = $env:GITHUB_REF_NAME; $pre = @() }
+          else { $tag = "windows-build-$env:GITHUB_RUN_NUMBER"; $pre = @('--prerelease') }
+          gh release create $tag `
+            dist/installer/VisualXcodeStudio-Setup.exe `
+            dist/VisualXcodeStudio-Windows-portable.zip `
+            dist/reports/SHA256SUMS.txt `
+            --title "Visual Xcode Studio $tag" `
+            --notes "Built and tested on windows-latest: unit tests, GUI smoke tests, frozen self-test, install/uninstall. Commit $env:GITHUB_SHA, run $env:GITHUB_RUN_ID." `
+            --target $env:GITHUB_SHA @pre

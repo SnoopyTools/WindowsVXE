@@ -1,0 +1,1 @@
+146 regression tests passed in 2.628s. GUI smoke passed under Xvfb. Python compileall passed. GitHub CLI tests use mocked subprocess responses; no real remote build or signing performed.

@@ -1,0 +1,26 @@
+v0.85 Interactive Remote Simulator RC — independent local verification
+
+Input: VisualXcodeStudio_v0.80_Cloud_Build_RC.zip, preserved unchanged.
+Baseline: pytest 369 passed, 23 subtests passed. unittest discovery also
+passed (250 cases; not all prior tests use unittest).
+New release: pytest 399 passed, 23 subtests passed, zero failures (30 new).
+All 13 GUI smoke scripts passed under Linux/Xvfb, including the new interactive
+window with actual Tk pointer events, text input, snapshot review and stale
+connection invalidation; transport responses and screenshots are synthetic.
+Python compileall passed. New POSIX remote shell scripts passed sh -n.
+Real local shell transfer of the frozen tar archive, SHA-256 verification,
+source exclusion and digest mismatch cleanup passed using injected transport.
+Windows packaging workflow YAML parsed successfully. Updated CI to run pytest
+and all GUI smoke scripts; the POSIX transfer fixture is skipped on Windows.
+The Windows workflow itself has not been run.
+
+No reachable authorised persistent Mac was provided. This Linux runtime lacks
+OpenSSH client, GitHub CLI and Xcode. No live SSH/idb, simulator interaction,
+Apple SDK compile, GitHub Actions dispatch, signed IPA or Windows execution
+was performed. No remote repository, signing credentials, or original imported
+project were modified. v0.80 build and signing remain locally verified only.
+
+Design choices: third-party idb input over SSH, manually confirmed pixel scale,
+screenshot polling rather than video, isolated source snapshot retained remotely,
+manual exact bundle ID, no full build log streaming. Live compatibility,
+coordinate calibration and latency remain outstanding. Review REMOTE_MAC.txt.

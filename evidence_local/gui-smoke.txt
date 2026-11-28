@@ -1,0 +1,30 @@
+=== gui_batch_smoke.py
+Batch GUI review passed
+=== gui_cloud_build_smoke.py
+Cloud build GUI smoke passed (mocked GitHub)
+=== gui_compatibility_smoke.py
+Compatibility GUI smoke passed
+=== gui_conditional_rows_smoke.py
+Conditional row GUI smoke passed
+=== gui_dynamic_smoke.py
+Dynamic content GUI smoke passed
+=== gui_expanded_row_smoke.py
+Expanded generated row physical canvas event passed
+=== gui_expression_smoke.py
+Expression GUI smoke passed
+=== gui_navigation_smoke.py
+GUI navigation and back smoke passed
+=== gui_nested_loop_smoke.py
+Nested expanded row physical canvas event passed
+=== gui_nested_smoke.py
+Nested layout GUI smoke passed
+=== gui_row_smoke.py
+Nested layout GUI smoke passed
+=== gui_simulator_session_smoke.py
+Interactive remote simulator GUI smoke passed (synthetic remote responses)
+=== gui_smoke.py
+GUI smoke passed
+=== gui_uikit_smoke.py
+UIKit inspector navigation, insets and intrinsic sizing GUI smoke passed
+=== gui_workspace_smoke.py
+Workspace GUI smoke passed

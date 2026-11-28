@@ -1,0 +1,321 @@
+name: Visual Xcode Studio signed IPA
+run-name: Visual Xcode Studio ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Optional Visual Xcode Studio build correlation ID
+        required: false
+        type: string
+      project_path:
+        required: true
+        type: string
+      scheme:
+        required: true
+        type: string
+      bundle_id:
+        required: true
+        type: string
+      runner:
+        description: GitHub hosted macOS image
+        type: choice
+        options: [macos-latest, macos-15, macos-26]
+        default: macos-latest
+      xcode:
+        description: Installed Xcode version or default
+        type: string
+        default: default
+permissions:
+  contents: read
+jobs:
+  signed-build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    environment: ios-signing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode and resolve packages
+        env:
+          XCODE_VERSION: ${{ inputs.xcode }}
+          PROJECT_PATH: ${{ inputs.project_path }}
+          SCHEME: ${{ inputs.scheme }}
+        run: |
+          set -euo pipefail
+          if [ "$XCODE_VERSION" != default ] && [ -n "$XCODE_VERSION" ]; then
+            [[ "$XCODE_VERSION" =~ ^[0-9]{1,2}(\.[0-9]{1,2}){1,2}$ ]] || exit 1
+            developer="/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+            [ -d "$developer" ] || { echo "Requested Xcode is unavailable on this runner"; exit 1; }
+            sudo xcode-select -s "$developer"
+          fi
+          xcodebuild -version
+          case "$PROJECT_PATH" in
+            *.xcworkspace) flag=-workspace ;;
+            *.xcodeproj) flag=-project ;;
+            *) exit 1 ;;
+          esac
+          [[ "$PROJECT_PATH" != /* && "$PROJECT_PATH" != -* && "$PROJECT_PATH" != *..* ]] || exit 1
+          xcodebuild "$flag" "$PROJECT_PATH" -list -json > "$RUNNER_TEMP/project-discovery.json"
+          xcodebuild "$flag" "$PROJECT_PATH" -scheme "$SCHEME" -resolvePackageDependencies 2>&1 | tee "$RUNNER_TEMP/package-resolution.log"
+      - name: Archive and export signed IPA
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          SCHEME: ${{ inputs.scheme }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+          # Optional: base64 of a ZIP holding one ad hoc profile per app extension / nested app.
+          EXTRA_PROFILES: ${{ secrets.IOS_EXTENSION_PROFILES_BASE64 }}
+        run: |
+          set -euo pipefail
+          case "$PROJECT_PATH" in
+            *.xcworkspace) flag=-workspace ;;
+            *.xcodeproj) flag=-project ;;
+            *) exit 1 ;;
+          esac
+          test -n "$CERTIFICATE" && test -n "$PROFILE"
+          WORK=$(mktemp -d)
+          KEYCHAIN="$WORK/signing.keychain-db"
+          PROFILE_DEST=''
+          cleanup() { security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true; if [ -n "$PROFILE_DEST" ]; then rm -f "$PROFILE_DEST"; fi; rm -rf "$WORK"; }
+          trap cleanup EXIT
+          printf '%s' "$CERTIFICATE" | base64 -D > "$WORK/cert.p12"
+          printf '%s' "$PROFILE" | base64 -D > "$WORK/profile.mobileprovision"
+          security cms -D -i "$WORK/profile.mobileprovision" > "$WORK/profile.plist"
+          export TEAM PROFILE_UUID PROFILE_NAME
+          TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$WORK/profile.plist")
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$WORK/profile.plist")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$WORK/profile.plist")
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$WORK/profile.plist")
+          python3 -c 'import datetime,plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); assert p["ExpirationDate"] > datetime.datetime.utcnow(), "Expired provisioning profile"; assert p.get("ProvisionedDevices") and not p.get("ProvisionsAllDevices") and not p["Entitlements"].get("get-task-allow"), "Expected ad hoc distribution profile"' "$WORK/profile.plist"
+          test "$APP_ID" = "$TEAM.$BUNDLE_ID" || { echo 'Profile must match explicit bundle identifier'; exit 1; }
+          MULTI=0
+          if [ -n "${EXTRA_PROFILES:-}" ]; then
+            MULTI=1
+            mkdir -p "$WORK/profiles"
+            printf '%s' "$EXTRA_PROFILES" | base64 -D > "$WORK/extra-profiles.zip"
+            ditto -x -k "$WORK/extra-profiles.zip" "$WORK/profiles"
+            find "$WORK/profiles" -name '__MACOSX' -prune -exec rm -rf {} +
+            cp "$WORK/profile.mobileprovision" "$WORK/profiles/main.mobileprovision"
+            rm -f "$WORK/extra-profiles.zip"
+          fi
+          PASS=$(openssl rand -hex 24)
+          security create-keychain -p "$PASS" "$KEYCHAIN"
+          security unlock-keychain -p "$PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security import "$WORK/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KEYCHAIN" >/dev/null
+          # Do not expose raw signing secrets to project build scripts. A trusted
+          # project is still required because the signing keychain is accessible.
+          rm -f "$WORK/cert.p12"
+          unset CERTIFICATE CERT_PASSWORD PROFILE EXTRA_PROFILES
+          security list-keychains -d user -s "$KEYCHAIN"
+          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          PROFILE_DEST="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          cp "$WORK/profile.mobileprovision" "$PROFILE_DEST"
+          if [ "$MULTI" = 0 ]; then
+          xcodebuild "$flag" "$PROJECT_PATH" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$WORK/App.xcarchive" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" CODE_SIGN_IDENTITY='Apple Distribution' archive 2>&1 | tee "$RUNNER_TEMP/signed-build.log"
+          python3 -c 'import os,plistlib,sys; e=os.environ; plistlib.dump(dict(method="release-testing",signingStyle="manual",teamID=e["TEAM"],signingCertificate="Apple Distribution",provisioningProfiles={e["BUNDLE_ID"]:e["PROFILE_NAME"]}),open(sys.argv[1],"wb"))' "$WORK/export.plist"
+          xcodebuild -exportArchive -archivePath "$WORK/App.xcarchive" -exportPath "$RUNNER_TEMP/signed-ipa" -exportOptionsPlist "$WORK/export.plist" 2>&1 | tee -a "$RUNNER_TEMP/signed-build.log"
+          else
+          # App with extensions: archive unsigned, then sign every bundle with its own profile.
+          xcodebuild "$flag" "$PROJECT_PATH" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$WORK/App.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' DEVELOPMENT_TEAM="$TEAM" archive 2>&1 | tee "$RUNNER_TEMP/signed-build.log"
+          cat > "$WORK/resign_ipa.py" <<'PYEOF'
+          """Sign an unsigned iOS .app that contains extensions, for ad hoc distribution.
+
+          Used by the signed GitHub workflow when extra provisioning profiles are
+          supplied. Every nested bundle is signed inside-out: frameworks and dylibs with
+          the distribution identity, each .appex / nested .app with the provisioning
+          profile whose explicit bundle identifier matches its Info.plist, then the main
+          app. Entitlements come from each bundle's profile (get-task-allow forced off),
+          the approach standard re-signing tools use. Runs on macOS only.
+
+              python3 resign_ipa.py --app Build.app --identity "Apple Distribution" \
+                  --out App.ipa profiles/*.mobileprovision
+          """
+          import argparse
+          import datetime
+          import plistlib
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          BUNDLE_SUFFIXES = ('.app', '.appex', '.framework', '.xpc', '.bundle')
+          PROFILED = ('.app', '.appex')
+
+
+          class SigningError(Exception):
+              pass
+
+
+          def decode_profile(path, runner=subprocess.run):
+              """Decode a .mobileprovision (CMS-signed plist) with macOS `security`."""
+              out = runner(['security', 'cms', '-D', '-i', str(path)], check=True, capture_output=True).stdout
+              return plistlib.loads(out)
+
+
+          def profile_bundle_id(profile):
+              team = profile['TeamIdentifier'][0]
+              app_id = profile['Entitlements']['application-identifier']
+              if not app_id.startswith(team + '.'):
+                  raise SigningError(f'Profile {profile.get("Name")!r}: application identifier does not match its team')
+              bundle = app_id[len(team) + 1:]
+              if '*' in bundle:
+                  raise SigningError(f'Profile {profile.get("Name")!r} is a wildcard profile; use explicit App IDs')
+              return bundle
+
+
+          def check_profile(profile, now=None):
+              now = now or datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+              exp = profile['ExpirationDate']
+              if getattr(exp, 'tzinfo', None) is not None:
+                  exp = exp.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+              if exp <= now:
+                  raise SigningError(f'Profile {profile.get("Name")!r} has expired')
+              if not profile.get('ProvisionedDevices') or profile.get('ProvisionsAllDevices') or \
+                      profile['Entitlements'].get('get-task-allow'):
+                  raise SigningError(f'Profile {profile.get("Name")!r} is not an ad hoc distribution profile')
+
+
+          def nested_code(app):
+              """Everything that needs a signature, deepest first, main app last."""
+              app = Path(app)
+              found = []
+              for p in app.rglob('*'):
+                  if p.is_symlink():
+                      continue
+                  if p.is_dir() and p.suffix in BUNDLE_SUFFIXES:
+                      found.append(p)
+                  elif p.is_file() and p.suffix == '.dylib' and not any(part.endswith('.framework') for part in p.relative_to(app).parts[:-1]):
+                      found.append(p)
+              found.sort(key=lambda p: (-len(p.relative_to(app).parts), str(p)))
+              return found + [app]
+
+
+          def plan(app, profiles):
+              """Return ordered signing steps. profiles: list of (path, decoded dict)."""
+              by_id = {}
+              for path, prof in profiles:
+                  bid = profile_bundle_id(prof)
+                  if bid in by_id:
+                      raise SigningError(f'Two profiles for {bid}')
+                  by_id[bid] = (path, prof)
+              teams = {prof['TeamIdentifier'][0] for _, prof in profiles}
+              if len(teams) > 1:
+                  raise SigningError('Profiles belong to different teams: ' + ', '.join(sorted(teams)))
+              steps, missing = [], []
+              for code in nested_code(app):
+                  if code.suffix in PROFILED:
+                      info = plistlib.loads((code / 'Info.plist').read_bytes())
+                      bid = info.get('CFBundleIdentifier', '')
+                      if bid not in by_id:
+                          missing.append(f'{code.name} ({bid})')
+                          continue
+                      path, prof = by_id[bid]
+                      ents = dict(prof['Entitlements'])
+                      ents['get-task-allow'] = False
+                      steps.append({'path': code, 'bundle_id': bid, 'profile': path, 'entitlements': ents})
+                  else:
+                      steps.append({'path': code, 'bundle_id': None, 'profile': None, 'entitlements': None})
+              if missing:
+                  raise SigningError('No provisioning profile for: ' + ', '.join(missing))
+              return steps
+
+
+          def sign(app, profile_paths, identity, out_ipa, runner=subprocess.run, decoder=decode_profile):
+              app = Path(app)
+              profiles = []
+              for p in profile_paths:
+                  prof = decoder(p) if decoder is not decode_profile else decode_profile(p, runner)
+                  check_profile(prof)
+                  profiles.append((Path(p), prof))
+              steps = plan(app, profiles)
+              with tempfile.TemporaryDirectory() as tmp:
+                  for i, st in enumerate(steps):
+                      cmd = ['codesign', '--force', '--sign', identity, '--timestamp=none']
+                      if st['profile'] is not None:
+                          shutil.copyfile(st['profile'], st['path'] / 'embedded.mobileprovision')
+                          ent = Path(tmp) / f'ent{i}.plist'
+                          ent.write_bytes(plistlib.dumps(st['entitlements']))
+                          cmd += ['--entitlements', str(ent), '--generate-entitlement-der']
+                      runner(cmd + [str(st['path'])], check=True)
+                  runner(['codesign', '--verify', '--deep', '--strict', '--verbose=2', str(app)], check=True)
+                  stage = Path(tmp) / 'stage'
+                  (stage / 'Payload').mkdir(parents=True)
+                  runner(['ditto', str(app), str(stage / 'Payload' / app.name)], check=True)
+                  Path(out_ipa).parent.mkdir(parents=True, exist_ok=True)
+                  runner(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', 'Payload', str(Path(out_ipa).resolve())],
+                         check=True, cwd=str(stage))
+              return steps
+
+
+          def main(argv=None):
+              ap = argparse.ArgumentParser()
+              ap.add_argument('--app', required=True)
+              ap.add_argument('--identity', default='Apple Distribution')
+              ap.add_argument('--out', required=True)
+              ap.add_argument('profiles', nargs='+')
+              a = ap.parse_args(argv)
+              try:
+                  steps = sign(a.app, a.profiles, a.identity, a.out)
+              except (SigningError, subprocess.CalledProcessError, KeyError, ValueError) as exc:
+                  print('Signing failed:', exc, file=sys.stderr)
+                  return 1
+              for st in steps:
+                  print('signed', st['path'].name, st['bundle_id'] or '')
+              return 0
+
+
+          if __name__ == '__main__':
+              sys.exit(main())
+          PYEOF
+          shopt -s nullglob
+          archived=("$WORK/App.xcarchive/Products/Applications/"*.app)
+          test "${#archived[@]}" -eq 1
+          mkdir -p "$RUNNER_TEMP/signed-ipa"
+          python3 "$WORK/resign_ipa.py" --app "${archived[0]}" --identity 'Apple Distribution' --out "$RUNNER_TEMP/signed-ipa/App.ipa" "$WORK/profiles/"*.mobileprovision 2>&1 | tee -a "$RUNNER_TEMP/signed-build.log"
+          fi
+      - name: Verify exported app signature on macOS
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ipas=("$RUNNER_TEMP/signed-ipa/"*.ipa)
+          test "${#ipas[@]}" -eq 1
+          ipa="${ipas[0]}"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          ditto -x -k "$ipa" "$work"
+          apps=("$work/Payload/"*.app)
+          test "${#apps[@]}" -eq 1
+          app="${apps[0]}"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test -f "$app/embedded.mobileprovision"
+          for ext in "$app/PlugIns/"*.appex "$app/Extensions/"*.appex; do
+            test -f "$ext/embedded.mobileprovision" || { echo "Extension not provisioned: $ext"; exit 1; }
+            codesign --verify --strict --verbose=2 "$ext"
+          done
+          actual=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          test "$actual" = "$BUNDLE_ID"
+          python3 -c 'import hashlib,json,os,sys; p=sys.argv[1]; h=hashlib.sha256(); f=open(p,"rb"); [h.update(b) for b in iter(lambda:f.read(1048576),b"")]; json.dump(dict(sha256=h.hexdigest(),commit=os.environ["GITHUB_SHA"],run_id=os.environ["GITHUB_RUN_ID"],bundle_id=os.environ["BUNDLE_ID"],codesign_verified=True),open(sys.argv[2],"w"))' "$ipa" "$RUNNER_TEMP/signed-ipa/signature-verification.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-ios-ipa
+          path: |
+            ${{ runner.temp }}/signed-ipa/*.ipa
+            ${{ runner.temp }}/signed-ipa/signature-verification.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-build-log
+          path: |
+            ${{ runner.temp }}/signed-build.log
+            ${{ runner.temp }}/package-resolution.log
+            ${{ runner.temp }}/project-discovery.json
+          if-no-files-found: warn

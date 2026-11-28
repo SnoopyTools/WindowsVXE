@@ -1,0 +1,7 @@
+v0.95 Compatibility RC — independent verification
+See COMPATIBILITY_v095.txt for test scope, measurements and limitations.
+Baseline 412 tests + 23 subtests, ZIP integrity passed.
+Updated 438 tests + 23 subtests; 15/15 Linux/Xvfb GUI smoke scripts passed.
+Actual Swift 6.2.1 frontend parse passed for all 9 bundled Swift demo files.
+Source-mode desktop self-test and Python compileall passed.
+No live Apple SDK, native Windows, GitHub Actions or signing verification.

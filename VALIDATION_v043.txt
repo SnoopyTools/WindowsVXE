@@ -1,0 +1,1 @@
+156 regression tests passed (2.475 seconds). GUI smoke passed under Xvfb. Python compileall passed. Windows runtime and live macOS/GitHub not tested.

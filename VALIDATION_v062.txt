@@ -1,0 +1,4 @@
+Baseline: 266 pytest tests and 23 subtests passed.
+Updated: 274 pytest tests and 23 subtests passed; eight new tests use mocked GitHub CLI responses (not remote builds).
+All ten existing GUI smoke scripts passed under Xvfb on Linux.
+Python compileall passed. New dialog's live GitHub path not exercised; Windows and Apple SDK execution unverified.

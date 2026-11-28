@@ -1,0 +1,2 @@
+Fresh v0.67 baseline: 317 tests and 23 subtests passed.
+v0.68: 324 tests and 23 subtests passed; 7 new transaction tests, including injected replacement and rollback failures, stale files, symlinks and hardlinks. All 11 GUI smoke scripts passed under Linux Xvfb. Python compileall passed. No real Apple SDK, GitHub runner or native Windows verification. Per-file atomic replacement is not multi-file crash atomicity; rollback preserves original bytes on handled failures, while ordinary undo restores text. No resource deletion added in this release.

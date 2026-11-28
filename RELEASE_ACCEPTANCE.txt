@@ -1,0 +1,63 @@
+Visual Xcode Studio 1.0 RC1 — release acceptance, not a stable release
+====================================================================
+This source package continues from v0.95. It includes a small original
+SwiftUI app with a UIKit bridge and an actual Xcode project/shared scheme
+under acceptance/. No third-party source or signing credentials are needed.
+The sample is a designed acceptance fixture, not an independently developed
+real-world app. Its Apple compilation remains to be demonstrated.
+
+Local checks (no Apple SDK):
+  python -m pytest -q
+  python release_acceptance.py local-acceptance-results
+  python studio.py --self-test local-selftest.json
+  On Windows, START.bat launches the source-mode editor. Python 3.10+ and
+  Tkinter are required; Git/GitHub CLI/OpenSSH are separate dependencies.
+Use a new output directory for each acceptance run.
+
+Live acceptance in a dedicated repository you control:
+1. Review this ZIP and choose a repository (private is recommended). Push
+   the extracted source, including the hidden .github/workflows directory,
+   to the default branch. Do not add certificates or provisioning profiles.
+2. In GitHub Actions, choose 'Apple SDK release acceptance', then Run
+   workflow. It runs on GitHub's macOS image and requires no signing secrets.
+   The harness builds baseline and valid proposed feature-removal snapshots,
+   runs a deliberately invalid removal and demands a specific compiler error,
+   then runs the exact production unsigned workflow shell steps and inspects
+   the resulting IPA. The report records commit, run, Xcode version and checks.
+3. Choose 'Package Windows editor', then Run workflow. It builds the actual
+   frozen application, tests it, builds and installs the installer, runs the
+   installed application's self-test and uninstalls it. Inspect the test
+   reports and SHA256SUMS. Download portable and installer artifacts only if
+   the run succeeded. No signing or Windows code-signing certificate is included.
+4. Download apple-acceptance-evidence and Windows artifacts; retain run URLs
+   and exact commit SHA. A failed or cancelled job is not a pass. The separate
+   normal guided cloud build still needs live GH CLI dispatch/retrieval testing.
+
+Optional CLI dispatch after publishing (authenticate locally using gh auth login):
+  gh workflow run apple-acceptance.yml --repo OWNER/REPO
+  gh workflow run windows-package.yml --repo OWNER/REPO
+  gh run list --repo OWNER/REPO
+  gh run watch RUN_ID --repo OWNER/REPO --exit-status
+  gh run download RUN_ID --repo OWNER/REPO --dir acceptance-artifacts
+
+For a signing test use a dedicated PRIVATE repo and protected ios-signing
+GitHub environment. Follow SIGNING.txt and CLOUD_BUILD.txt. Select a trusted
+single-app project with a matching Apple Distribution certificate and explicit
+ad hoc profile for registered devices. Never run arbitrary imported build
+scripts with a signing key available. This release unsets raw signing secret
+variables and deletes the p12 before invoking xcodebuild, but cannot isolate
+the signing identity or provisioning profile from malicious project scripts.
+Previously installed signed workflow v1 is not overwritten; the guided build
+registers a separate v2 workflow with the improved secret handling. Remove
+obsolete workflow/secrets only after reviewing them in your own repository.
+
+Release gates: no live Apple SDK or GitHub Actions execution, native Windows
+installer execution, signed IPA, device installation, remote simulator input,
+or independent real-world project compatibility are claimed by this archive.
+An unsigned IPA cannot be installed on an ordinary iPhone without signing.
+The Apple acceptance workflow tests production shell steps, not the complete
+GUI-to-GitHub transport. The local tests use synthetic responses for remote
+operations. The actual Windows workflow may reveal platform-specific defects.
+The source byte checks cover Git committed blobs, not arbitrary checkout
+filters or post-checkout modifications on the remote runner.
+Until all critical gates have evidence, retain the RC designation.

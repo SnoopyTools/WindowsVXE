@@ -1,0 +1,32 @@
+name: Apple SDK release acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install acceptance harness dependency
+        run: python -m pip install PyYAML==6.0.2
+      - name: Compile, validate and export unsigned IPA
+        run: python release_acceptance.py "$RUNNER_TEMP/vxs-acceptance" --live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-acceptance-evidence
+          path: |
+            ${{ runner.temp }}/vxs-acceptance/acceptance-report.json
+            ${{ runner.temp }}/vxs-acceptance/*/validation-receipt.json
+            ${{ runner.temp }}/vxs-acceptance/*/*.log
+            ${{ runner.temp }}/vxs-acceptance/unsigned/*.log
+            ${{ runner.temp }}/vxs-acceptance/unsigned/project-discovery.json
+            ${{ runner.temp }}/vxs-acceptance/unsigned/vxs-ipa/*.ipa
+          if-no-files-found: error

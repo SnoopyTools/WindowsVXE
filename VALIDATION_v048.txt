@@ -1,0 +1,3 @@
+Baseline v0.47: 174 passed, 16 subtests.
+Updated: 177 passed, 16 subtests. Six GUI smoke scripts passed under Xvfb/Linux, including a synthetic Tk canvas click on the third generated button of the first of two independent component instances. Source files unchanged by preview.
+Limits: nested ForEach, row-local conditional bodies, arbitrary Swift and native Apple rendering remain unsupported. Windows installer and Apple SDK end-to-end validation not performed. This is an incremental checkpoint, not the planned v0.50 milestone.

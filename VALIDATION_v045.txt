@@ -1,0 +1,3 @@
+167 pytest tests passed; 16 subtests passed.
+GUI smoke, expression GUI smoke and dynamic content GUI smoke passed under Xvfb.
+Native Windows and Apple SDK not tested.

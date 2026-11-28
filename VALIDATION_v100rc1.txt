@@ -1,0 +1,28 @@
+Visual Xcode Studio 1.0 RC1 — independent validation
+Baseline v0.95 archive: integrity passed, 438 tests and 23 subtests passed.
+Updated: 447 tests and 23 subtests passed, zero failures.
+All 15 existing Tkinter GUI smoke tests passed under Linux/Xvfb. The final
+version-label and signed-workflow filename changes were followed by the full
+regression rerun. Source-mode desktop self-test passed, 8 resources present;
+frozen=false. Python compileall passed. All 10 Swift files (9 bundled demos
+and the new acceptance app) passed actual Swift frontend parse. plutil lint
+passed for the acceptance project's OpenStep project.pbxproj. Seven workflow
+YAML definitions parsed, including generated unsigned workflow, and 11 macOS
+shell blocks passed bash -n. None of these checks constitutes Apple SDK build.
+
+Local acceptance harness generated positive and deliberately invalid paired
+validation bundles, discovered the Xcode shared scheme, removed the optional
+button and orphaned function with the existing cascade engine, matched actual
+applied bytes to the proposed snapshot, restored original bytes and verified
+that the fixture remained unchanged. Live mode rejects non-macOS execution.
+New tests cover CRLF, LF, CR and mixed-line-ending review/apply equality;
+actual local Git bare repository publication preserved CRLF source bytes and
+refused a Git attribute-induced transformation before pushing. Raw signing
+secret variables and the temporary p12 are removed before xcodebuild (static
+check; not a security boundary against malicious project scripts).
+
+No live Apple SDK, GitHub Actions, Windows EXE/installer, signed IPA or remote
+simulator verification. No remote repository or signing credentials changed.
+Existing GitHub repo access was checked; the repository is public and the
+connector exposes no new workflow dispatch. See RELEASE_ACCEPTANCE.txt for
+live test instructions and the remaining release gates.

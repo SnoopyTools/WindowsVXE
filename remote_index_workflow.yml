@@ -1,0 +1,49 @@
+name: Visual Xcode Studio semantic index
+run-name: Visual Xcode Studio ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Optional Visual Xcode Studio build correlation ID
+        required: false
+        type: string
+      project_path:
+        description: Relative Xcode project or workspace
+        required: true
+        type: string
+      scheme:
+        description: Shared scheme
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  index:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with Apple SDK and index store
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          SCHEME: ${{ inputs.scheme }}
+        run: |
+          set -euo pipefail
+          case "$PROJECT_PATH" in
+            *.xcworkspace) flag=-workspace ;;
+            *.xcodeproj) flag=-project ;;
+            *) echo 'Expected project/workspace'; exit 1 ;;
+          esac
+          xcodebuild "$flag" "$PROJECT_PATH" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/vxs-index" COMPILER_INDEX_STORE_ENABLE=YES CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/index-build.log"
+          SWIFTC=$(xcrun --find swiftc)
+          LIB="$(dirname "$(dirname "$SWIFTC")")/lib/libIndexStore.dylib"
+          test -f "$LIB"
+          python3 .github/visual-xcode/remote_index.py "$LIB" "$RUNNER_TEMP/vxs-index/Index.noindex/DataStore" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/semantic-index.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semantic-index
+          path: |
+            ${{ runner.temp }}/semantic-index.json
+            ${{ runner.temp }}/index-build.log
+          if-no-files-found: warn

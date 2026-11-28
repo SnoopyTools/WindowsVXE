@@ -1,0 +1,110 @@
+REMOTE MAC SIMULATOR — v0.30 RC
+
+This is separate from the Windows simulated preview and GitHub Actions screenshot
+workflow. You need an accessible Mac (owned, rented or authorised shared host)
+with Xcode and a logged-in graphical session. GitHub-hosted ephemeral runners
+are not supported as interactive hosts by this panel.
+
+1. On the Mac enable Remote Login and Screen Sharing for your authorised user.
+   Use a private network/VPN; do not expose VNC port 5900 publicly. If your
+   Windows VNC viewer requires legacy VNC authentication, configure the Mac's
+   Screen Sharing settings accordingly and use a strong separate password.
+2. On Windows install OpenSSH Client and a compatible VNC viewer. Configure
+   SSH key authentication and verify the Mac host fingerprint before accepting
+   it. Test ssh user@hostname in a terminal first. The panel uses BatchMode,
+   so password prompts and first-time host verification are not supported.
+3. Copy or clone your exported project onto the Mac separately. In Studio,
+   click Remote Mac simulator, enter your SSH alias or user@hostname, and
+   click Check Xcode and List simulators. Copy the desired simulator UUID.
+4. Boot simulator, wait for boot, then Open Simulator. The Mac must have an
+   active graphical login for the Simulator window to be visible.
+5. Enter the absolute remote project/workspace path and shared scheme; choose
+   Build on Mac. Find the compiled simulator .app path in Xcode build output
+   or DerivedData, enter that path and click Install .app. Enter the bundle
+   identifier and click Launch app. Existing installed apps can be launched
+   without building again. No automatic project synchronisation in this release.
+6. Click Start VNC tunnel, then open your external VNC viewer at
+   127.0.0.1:15900 (some viewers use 127.0.0.1::15900). Authenticate to the
+   Mac and interact with Simulator using your mouse and keyboard. Screen
+   sharing exposes the remote desktop, not only the simulator. Close the
+   viewer and click Stop tunnel when finished.
+
+No credentials stored by Studio. SSH handles host validation and authentication.
+A running SSH process does not guarantee that the screen sharing server is
+reachable. Build output is displayed when the process completes, not streamed.
+Closing the panel stops its tunnel; a remote build may still be running.
+Tested locally: command construction and shell quoting, not real SSH, VNC,
+Xcode compilation or macOS graphical session. Windows remains unverified.
+
+v0.42: Choose iOS simulator opens a selectable list of available iOS devices.
+Capture native screenshot retrieves a read-only PNG through SSH and displays it
+inside Studio. The temporary remote screenshot is removed on shell exit.
+This does not provide touch input; the existing VNC route remains available.
+Requires an authorised reachable Mac and a booted simulator. Not a GitHub-hosted
+interactive session. Command and decoding tests are local only.
+
+v0.85: Interactive native simulator (experimental, locally verified RC)
+---------------------------------------------------------------------
+This is a screenshot-and-input interface; it does not use screen sharing and
+is not a video stream. Your Windows computer still needs no local Xcode.
+You must have access to a persistent authorised macOS host (e.g. rented Mac).
+GitHub-hosted ephemeral runners are not interactive hosts. The existing
+GitHub screenshot workflow and external VNC route are unchanged.
+
+On the Mac:
+* Install compatible Xcode, an iOS Simulator runtime and the idb CLI plus
+  idb_companion, following https://fbidb.io/idb/installation/ and
+  https://github.com/meta/idb. IDB is a third-party tool; compatibility with
+  individual Xcode releases is not guaranteed. The CLI and companion must
+  be reachable in the non-interactive SSH user's PATH.
+* Enable Remote Login only for authorised accounts; use a private network
+  or VPN. Verify the SSH host key out of band and configure OpenSSH key auth
+  on Windows. This panel explicitly requires known host keys and BatchMode.
+* Use the existing Remote Mac simulator window to list and boot a chosen
+  iOS simulator. Check `idb ui tap --help` on the remote host. A successful
+  help response checks CLI availability, not the companion or HID transport.
+
+In Studio:
+1. Build > Interactive remote simulator. Enter the SSH host alias, simulator
+   UUID, and confirmed pixel scale (e.g. 3 for a device whose 1170x2532 image
+   represents a 390x844 point display). Do not guess the scale: the coordinates
+   sent to idb are logical points, not screenshot pixels. Input on unusual
+   displays, display zoom, rotation transitions and foldables is unverified.
+2. Connect; a native PNG appears. Click to tap; drag to swipe. Type non-secret
+   text into the entry and press Send non-secret text. Input is followed by a
+   screenshot request; Refresh retrieves another image if the UI is animating.
+   Auto-refresh periodically captures screenshots (not video). It is disabled
+   on errors or connection settings changes. Input is disabled while a command
+   is pending and until a new screenshot is available after failure. A screen
+   may change between capture and input; use only a dedicated test simulator.
+3. To use an existing remote copy, enter its absolute Xcode container path,
+   shared scheme and exact application bundle ID. To transfer the Studio copy,
+   instead enter its relative project/workspace path (forward slashes) and
+   scheme. Click Upload working copy, review every included/excluded path and
+   confirm. Studio freezes an archive (250 MiB uncompressed limit), checks
+   its SHA-256 on the remote host, and creates a unique private temporary
+   project directory. No existing remote project is overwritten. The field is
+   updated to the uploaded absolute project path. The digest covers the tar
+   archive, not a remote build's products. Common signing and environment files
+   and .github are excluded, but this is NOT exhaustive secret detection.
+   Review the files and avoid uploading any sensitive projects or credentials.
+4. Build / install / launch (requires confirmation). Xcode builds without
+   device signing, selects exactly one top-level .app with the specified
+   bundle ID, installs it into the selected simulator, then launches it. This
+   is a simulator binary, NOT an IPA. Trust the project: build scripts run
+   with the remote SSH account's privileges. Build errors are shown (last
+   3000 characters); logs are not streamed and full logs are not retained.
+5. Uploaded remote project snapshots are intentionally retained for rebuilds;
+   remove them yourself after use. Temporary derived data is cleaned on normal
+   script exit; interruption can leave remote data. Closing the panel can
+   leave a remote operation running. No automatic cleanup of existing projects.
+
+No credentials are stored by Studio. SSH handles authentication; text typed
+into the simulator is passed as a remote command argument, so never enter
+passwords/tokens or other secrets via this text feature. Older VNC mode is
+still available if idb input is incompatible with your simulator.
+
+Verification: real local Tk widgets, generated synthetic PNGs, coordinate and
+command tests, and a real local shell archive transfer through an injected
+transport. No live SSH host, idb, simulator, Xcode build or Apple SDK was
+available. Actual simulator behaviour and latency are not yet verified.

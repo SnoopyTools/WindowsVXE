@@ -1,0 +1,2 @@
+Baseline v0.45: 167 tests, 16 subtests passed.
+v0.46: 171 tests, 16 subtests passed. Linux/Xvfb GUI smoke tests: original, expressions, dynamic content, nested layouts passed. Windows and Apple SDK not tested.

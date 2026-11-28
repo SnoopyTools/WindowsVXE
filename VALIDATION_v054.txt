@@ -1,0 +1,4 @@
+Independent v0.53 baseline: 204 pytest tests and 23 subtests passed; all nine GUI smoke scripts passed.
+v0.54: 212 pytest tests and 23 subtests passed; ten GUI smoke scripts passed under Linux Xvfb (including new storyboard inspector navigation and inset interaction); Python compilation passed.
+Native Windows, Apple SDK, actual UIKit rendering, GitHub compilation/signing, and installer execution not tested.
+Priority algorithm is a deterministic greedy feasibility approximation, not Apple's error minimization solver. Equal priorities use source traversal order. Iterative inequality feasibility may fail to converge. Root safe-area insets must be supplied manually; nested safe areas are unsupported. Intrinsic content sizing remains unimplemented. Navigation is local static segue inspection only.
