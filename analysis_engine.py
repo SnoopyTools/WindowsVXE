@@ -45,7 +45,7 @@ on:
   workflow_dispatch:
     inputs:
       project_path:
-        description: Relative path to .xcodeproj or .xcworkspace
+        description: Relative path to .xcodeproj, .xcworkspace or XcodeGen project.yml
         required: true
         type: string
       scheme:
@@ -61,6 +61,10 @@ on:
         description: Installed Xcode version or default
         type: string
         default: default
+      publish_release:
+        description: Publish the IPA to GitHub Releases
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -71,6 +75,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Generate Xcode project (XcodeGen)
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+        run: |
+          set -euo pipefail
+          case "$PROJECT_PATH" in
+            project.yml|*/project.yml|project.yaml|*/project.yaml) ;;
+            *) echo "Not an XcodeGen spec; nothing to generate."; exit 0 ;;
+          esac
+          [[ "$PROJECT_PATH" != /* && "$PROJECT_PATH" != -* && "$PROJECT_PATH" != *..* ]] || exit 1
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          dir=$(dirname "$PROJECT_PATH")
+          name=$(sed -n -E 's/^name:[[:space:]]*["'\\'']?([^"'\\''#]*[^"'\\''#[:space:]])["'\\'']?.*$/\\1/p' "$PROJECT_PATH" | head -n 1)
+          [ -n "$name" ] || { echo "project.yml has no top-level name"; exit 1; }
+          (cd "$dir" && xcodegen generate --spec "$(basename "$PROJECT_PATH")")
+          generated="$dir/$name.xcodeproj"
+          [ -d "$generated" ] || { echo "XcodeGen did not produce $generated"; exit 1; }
+          echo "Generated $generated"
+          echo "VXS_PROJECT=$generated" >> "$GITHUB_ENV"
       - name: Select Xcode and resolve packages
         env:
           XCODE_VERSION: ${{ inputs.xcode }}
@@ -85,6 +108,7 @@ jobs:
             sudo xcode-select -s "$developer"
           fi
           xcodebuild -version
+          PROJECT_PATH="${VXS_PROJECT:-$PROJECT_PATH}"
           case "$PROJECT_PATH" in
             *.xcworkspace) flag=-workspace ;;
             *.xcodeproj) flag=-project ;;
@@ -99,6 +123,7 @@ jobs:
           SCHEME: ${{ inputs.scheme }}
         run: |
           set -euo pipefail
+          PROJECT_PATH="${VXS_PROJECT:-$PROJECT_PATH}"
           case "$PROJECT_PATH" in
             *.xcworkspace) flag=-workspace ;;
             *.xcodeproj) flag=-project ;;
@@ -139,6 +164,27 @@ jobs:
             ${{ runner.temp }}/package-resolution.log
             ${{ runner.temp }}/project-discovery.json
           if-no-files-found: warn
+  publish:
+    needs: build
+    if: ${{ inputs.publish_release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: release-files
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ipas=(release-files/*.ipa)
+          test "${#ipas[@]}" -gt 0
+          gh release create "ipa-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" "${ipas[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Unsigned IPA (build $GITHUB_RUN_NUMBER)" --notes "Unsigned build from $GITHUB_SHA (run $GITHUB_RUN_ID). Not installable as-is: sign it or sideload with a signing tool such as LiveContainer, AltStore or Sideloadly."
 '''
 
 WORKFLOW=correlate_template(WORKFLOW)

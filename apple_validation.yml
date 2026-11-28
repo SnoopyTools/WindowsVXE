@@ -10,6 +10,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install XcodeGen when the project is a project.yml spec
+        run: |
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open("manifest.json"))["project"].rsplit("/",1)[-1] in ("project.yml","project.yaml") else 1)'; then
+            command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          fi
       - name: Build both isolated snapshots
         run: python3 apple_gate.py
       - uses: actions/upload-artifact@v4
@@ -20,3 +25,5 @@ jobs:
             validation-receipt.json
             baseline.log
             proposed.log
+            baseline-xcodegen.log
+            proposed-xcodegen.log

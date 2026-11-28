@@ -6,7 +6,7 @@ from publish_engine import inventory, publish
 from build_pipeline import pipeline
 from analysis_engine import WORKFLOW
 
-CLOUD_WORKFLOWS={'unsigned':'visual-xcode-studio-device-v1.yml','signed':'visual-xcode-studio-signing-v3.yml'}
+CLOUD_WORKFLOWS={'unsigned':'visual-xcode-studio-device-v2.yml','signed':'visual-xcode-studio-signing-v3.yml'}
 RUNNERS=('macos-latest','macos-15','macos-26')
 
 def options(runner='macos-latest',xcode='default'):
@@ -43,11 +43,18 @@ def candidates(root):
                     if target and target not in targets:targets.append(target)
             except (OSError,ET.ParseError):pass
             result.append((name,s.stem,targets))
+    from xcodegen_support import specs, spec_info
+    for spec in specs(root):
+        try:info=spec_info(root/spec)
+        except OSError:continue
+        for scheme in info['schemes']:result.append((spec,scheme,list(info['apps'])))
     return result
 
 def check_selection(root, project, scheme):
     root=Path(root).resolve(); p=(root/project).resolve()
-    if Path(project).is_absolute() or not p.is_relative_to(root) or not p.is_dir() or p.suffix not in ('.xcodeproj','.xcworkspace') or not scheme.strip():raise ValueError('Select a project/workspace inside the working copy and a scheme')
+    from xcodegen_support import is_spec
+    buildable=(p.is_dir() and p.suffix in ('.xcodeproj','.xcworkspace')) or (p.is_file() and is_spec(p))
+    if Path(project).is_absolute() or not p.is_relative_to(root) or not buildable or not scheme.strip():raise ValueError('Select a project/workspace (or XcodeGen project.yml) inside the working copy and a scheme')
     if any(c in project+scheme for c in '\r\n\x00'):raise ValueError('Invalid project or scheme')
 
 def reviewed_files(root):

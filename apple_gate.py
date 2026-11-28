@@ -5,11 +5,22 @@ from pathlib import Path
 
 EXCLUDED={'.git','DerivedData','.build','__MACOSX'}
 def digest(b):return hashlib.sha256(b).hexdigest()
-def snapshot(root):
+SPEC_NAMES=('project.yml','project.yaml')
+
+def spec_project(root,spec):
+    """Relative path of the .xcodeproj XcodeGen generates for spec (from its top-level name)."""
+    import re
+    m=re.search(r'(?m)^name:[ \t]*["\']?([^"\'#\n]*[^"\'#\s])',(Path(root)/spec).read_text(encoding='utf-8'))
+    if not m:raise ValueError('project.yml has no top-level name')
+    parent=Path(spec).parent.as_posix()
+    return (m.group(1)+'.xcodeproj') if parent=='.' else parent+'/'+m.group(1)+'.xcodeproj'
+
+def snapshot(root,ignore=None):
     root=Path(root).resolve(); out={}
     for p in sorted(root.rglob('*')):
         rel=p.relative_to(root)
         if EXCLUDED.intersection(rel.parts):continue
+        if ignore and (rel.as_posix()==ignore or rel.as_posix().startswith(ignore+'/')):continue
         if p.is_symlink():raise ValueError('Symlinks unsupported: '+str(rel))
         if not p.is_file():continue
         if p.name.lower().startswith('.env') or p.suffix.lower() in {'.p12','.pfx','.pem','.key','.mobileprovision','.ipa'}:raise ValueError('Sensitive file in snapshot: '+str(rel))
@@ -21,7 +32,9 @@ def snapshot(root):
 def prepare(root,changes,project,scheme):
     root=Path(root).resolve(); before=snapshot(root); after=dict(before)
     p=Path(project)
-    if p.is_absolute() or '..' in p.parts or '\\' in project or ':' in project or p.suffix not in {'.xcodeproj','.xcworkspace'} or not any(n.startswith(p.as_posix()+'/') for n in before):raise ValueError('Select a relative Xcode project/workspace in the snapshot')
+    container=p.suffix in {'.xcodeproj','.xcworkspace'} and any(n.startswith(p.as_posix()+'/') for n in before)
+    spec=p.name in SPEC_NAMES and p.as_posix() in before
+    if p.is_absolute() or '..' in p.parts or '\\' in project or ':' in project or not (container or spec):raise ValueError('Select a relative Xcode project/workspace in the snapshot')
     if not scheme.strip() or scheme.startswith('-'):raise ValueError('Invalid scheme')
     if not changes:raise ValueError('No changes')
     for path,(old,new) in changes.items():
@@ -54,18 +67,30 @@ def verify_receipt(root,changes,manifest,receipt):
 
 def run_pair(directory,run=subprocess.run):
     directory=Path(directory).resolve(); manifest=json.loads((directory/'manifest.json').read_text()); receipt={'version':1,'manifest':manifest,'baseline':'not-run','proposed':'not-run','run_id':os.environ.get('GITHUB_RUN_ID',''),'commit':os.environ.get('GITHUB_SHA',''),'run_attempt':os.environ.get('GITHUB_RUN_ATTEMPT','')}
+    project=manifest['project']; generated=None
+    if Path(project).name in SPEC_NAMES:
+        generated=spec_project(directory/'baseline',project)
+        # The generated project must not already be part of the reviewed snapshot.
+        if any(n==generated or n.startswith(generated+'/') for n in manifest['before']):generated=None
     for folder,key in [('baseline','before'),('proposed','after')]:
         root=directory/folder
-        if {n:digest(b) for n,b in snapshot(root).items()}!=manifest[key]:raise ValueError('Snapshot mismatch: '+folder)
+        if {n:digest(b) for n,b in snapshot(root,generated).items()}!=manifest[key]:raise ValueError('Snapshot mismatch: '+folder)
     try:
         for folder in ('baseline','proposed'):
             root=directory/folder
-            if {n:digest(b) for n,b in snapshot(root).items()}!=manifest['before' if folder=='baseline' else 'after']:raise ValueError('Snapshot changed before build: '+folder)
-            project=manifest['project']; flag='-workspace' if project.endswith('.xcworkspace') else '-project'
-            args=['xcodebuild',flag,project,'-scheme',manifest['scheme'],'-configuration','Debug','-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-derivedDataPath',str(directory/('derived-'+folder)),'CODE_SIGNING_ALLOWED=NO','build']
+            if {n:digest(b) for n,b in snapshot(root,generated).items()}!=manifest['before' if folder=='baseline' else 'after']:raise ValueError('Snapshot changed before build: '+folder)
+            target=project
+            if Path(project).name in SPEC_NAMES:
+                spec_dir=root/Path(project).parent
+                with (directory/(folder+'-xcodegen.log')).open('w') as log:
+                    gen=run(['xcodegen','generate','--spec',Path(project).name],cwd=spec_dir,stdout=log,stderr=subprocess.STDOUT,timeout=600)
+                if gen.returncode:receipt[folder]='failed';break
+                target=spec_project(root,project)
+            flag='-workspace' if target.endswith('.xcworkspace') else '-project'
+            args=['xcodebuild',flag,target,'-scheme',manifest['scheme'],'-configuration','Debug','-sdk','iphonesimulator','-destination','generic/platform=iOS Simulator','-derivedDataPath',str(directory/('derived-'+folder)),'CODE_SIGNING_ALLOWED=NO','build']
             with (directory/(folder+'.log')).open('w') as log:
                 result=run(args,cwd=root,stdout=log,stderr=subprocess.STDOUT,timeout=1500)
-            if {n:digest(b) for n,b in snapshot(root).items()}!=manifest['before' if folder=='baseline' else 'after']:
+            if {n:digest(b) for n,b in snapshot(root,generated).items()}!=manifest['before' if folder=='baseline' else 'after']:
                 receipt[folder]='failed';raise ValueError('Snapshot changed during build: '+folder)
             receipt[folder]='passed' if result.returncode==0 else 'failed'
             if result.returncode:break

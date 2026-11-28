@@ -10,7 +10,7 @@ def correlate_template(text):
 
 def pipeline(repo, branch, project, scheme, kind, destination, bundle='', gh='gh', run=subprocess.run, sleep=time.sleep, notify=lambda _:None, timeout=3600, workflow_override=None, runner=None, xcode=None, expected_sha=None):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo): raise ValueError('Invalid repository')
-    if kind not in WORKFLOWS or not branch or not scheme or not project.endswith(('.xcodeproj','.xcworkspace')): raise ValueError('Invalid build settings')
+    if kind not in WORKFLOWS or not branch or not scheme or not project.endswith(('.xcodeproj','.xcworkspace','project.yml','project.yaml')): raise ValueError('Invalid build settings')
     if kind=='signed' and not re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+',bundle): raise ValueError('Invalid bundle identifier')
     token=uuid.uuid4().hex; title='Visual Xcode Studio '+token; workflow=workflow_override or WORKFLOWS[kind]; base=['--repo',repo]
     def cmd(args, limit=120):

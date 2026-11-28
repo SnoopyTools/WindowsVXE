@@ -71,7 +71,7 @@ def execute(output, live=False):
         else:raise RuntimeError('Failed receipt accepted')
         # Run the exact same shell steps used by Studio's generated unsigned workflow.
         build=output/'unsigned';build.mkdir();env={**os.environ,'RUNNER_TEMP':str(build),'PROJECT_PATH':PROJECT,'SCHEME':SCHEME,'XCODE_VERSION':'default'}
-        production_steps(WORKFLOW,['Select Xcode and resolve packages','Build unsigned device app','Package unsigned IPA files'],output/'valid'/'proposed',env,build)
+        production_steps(WORKFLOW,['Generate Xcode project (XcodeGen)','Select Xcode and resolve packages','Build unsigned device app','Package unsigned IPA files'],output/'valid'/'proposed',env,build)
         ipas=list((build/'vxs-ipa').glob('*.ipa'))
         if len(ipas)!=1:raise RuntimeError('Expected one unsigned IPA')
         report['ipa']=inspect_ipa(ipas[0],BUNDLE)
