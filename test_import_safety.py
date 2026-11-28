@@ -6,7 +6,9 @@ class ImportSafety(unittest.TestCase):
     def check_archive(self, names, valid=False):
         data=io.BytesIO()
         with zipfile.ZipFile(data,'w') as z:
-            for name in names:z.writestr(name,'data' if not name.endswith('/') else '')
+            for name in names:
+                info=zipfile.ZipInfo('placeholder');info.filename=name   # keep raw '\\' (Windows would rewrite it)
+                z.writestr(info,'data' if not name.endswith('/') else '')
         with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(data) as z:
             root=Path(d)/'out'
             if valid:

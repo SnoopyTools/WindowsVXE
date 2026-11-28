@@ -54,7 +54,8 @@ def test_undo_refuses_stale_post_edit_text(tmp_path):
 def test_portable_names(name):
     assert not portable_component(name)
     z=io.BytesIO()
-    with zipfile.ZipFile(z,'w') as f:f.writestr(name,'x')
+    info=zipfile.ZipInfo('placeholder');info.filename=name   # keep raw '\\' (Windows would rewrite it)
+    with zipfile.ZipFile(z,'w') as f:f.writestr(info,'x')
     with zipfile.ZipFile(z) as f, pytest.raises(ValueError):safe_extract(f,Path('/not-used'))
 
 
