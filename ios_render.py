@@ -756,6 +756,8 @@ class Renderer:
         p = n.props
         if p.get('hidden'):
             return
+        if p.get('offset'):
+            x, y = x + p['offset'][0], y + p['offset'][1]     # .offset moves drawing, not layout
         opacity = p.get('opacity')
         pad = p.get('padding') or [0, 0, 0, 0]
         start_items = len(self.items)

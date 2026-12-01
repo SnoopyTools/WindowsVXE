@@ -1,7 +1,7 @@
 [Setup]
 AppId=VisualXcodeStudio
 AppName=Visual Xcode Studio
-AppVersion=1.0-rc2
+AppVersion=1.0-rc3
 DefaultDirName={localappdata}\Programs\VisualXcodeStudio
 DefaultGroupName=Visual Xcode Studio
 PrivilegesRequired=lowest

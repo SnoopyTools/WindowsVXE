@@ -19,7 +19,7 @@ import ui_theme as T
 import ios_panel
 
 RECENT_FILE = Path.home() / '.visual_xcode_studio' / 'recent.json'
-VERSION = 'v1.0 RC2'
+VERSION = 'v1.0 RC3'
 
 
 def build(s):
@@ -419,6 +419,7 @@ def _inspector(s, right):
     r = s.r
     nb = ttk.Notebook(right)
     nb.pack(fill='both', expand=True)
+    s.right_nb = nb
     ui = ttk.Frame(nb, padding=(10, 4, 10, 8))
     review = ttk.Frame(nb, padding=(10, 4, 10, 8))
     nb.add(ui, text='  Inspector  ')

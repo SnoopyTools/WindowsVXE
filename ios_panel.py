@@ -12,6 +12,8 @@ from pathlib import Path
 
 from preview_controller import PreviewController
 from render_backends import TkBackend, render_png
+import run_panels
+import design_panel
 
 PHONE_W = 393
 
@@ -53,6 +55,9 @@ def install(studio, controls, inspector):
     studio.ios_pres.pack(fill='x')
     studio.ios_pres.bind('<<ListboxSelect>>', lambda e: show_presentation(studio))
 
+    run_panels.install(studio, controls)
+    design_panel.install(studio)
+
     c = studio.preview
     c.bind('<Button-1>', lambda e: click(studio, e), add='+')
     c.bind('<Button-3>', lambda e: context_menu(studio, e), add='+')
@@ -62,7 +67,10 @@ def install(studio, controls, inspector):
 
 def reset(studio):
     """Call when a project or file changes."""
+    if getattr(studio, '_keep_preview', False):
+        return                       # opened from What ran / Console: keep the phone where it is
     if hasattr(studio, 'ios'):
+        studio.ios._appeared = set()
         studio.ios.screen = None
         studio.ios.stack = []
         studio.ios.presentation = None
@@ -91,7 +99,9 @@ def draw(studio):
     ox = (cw - PHONE_W * scale) / 2
     oy = 30
     bez = 10 * scale
-    c.create_text(cw / 2, 14, text=('Simulated: Swift code is not executed' if studio.run else 'Click to select · right-click for options'),
+    c.create_text(cw / 2, 14, text=(('Inspect only: taps show the code they would run' if ios.inspect_only else
+                                     'Run: taps run your Swift code (simulated, nothing is compiled)')
+                                    if studio.run else 'Click to select · right-click for options'),
                   fill='#6c717a', font=('Segoe UI', 9))
     from render_backends import _round_rect
     _round_rect(c, ox - bez, oy - bez, ox + PHONE_W * scale + bez, oy + frame.height * scale + bez, 44 * scale,
@@ -102,6 +112,7 @@ def draw(studio):
     studio.ios_geom = (ox, oy, scale)
     studio.ios_active = True
     refresh_presentations(studio)
+    run_panels.refresh(studio)
     unknown = sum(1 for n in tree.walk() if n.kind == 'Unknown')
     screen = ios.screen or Path(studio.path).stem
     studio.mode_label.set(f'{screen}' + (f'   ·   {unknown} unresolved value' + ('s' if unknown != 1 else '') if unknown else ''))
@@ -125,11 +136,20 @@ def click(studio, e):
         return
     studio.preview.focus_set()
     x, y = to_screen(studio, e)
+    before = len(studio.ios.traces)
     r = studio.ios.click(x, y)
     if r.kind == 'select':
+        if r.node is not None and not isinstance(r.node, tuple) and r.node.action is not None and studio.ios.project:
+            try:
+                studio.ios._record(studio.ios.run_node(r.node, dry_run=True))
+            except Exception:
+                pass
         select_node(studio, r.node)
         studio.draw()
-    elif r.kind in ('changed', 'push', 'back'):
+        return
+    if len(studio.ios.traces) > before:
+        run_panels.show_tab(studio, 'ran')
+    if r.kind in ('changed', 'push', 'back'):
         if r.message:
             studio.status.set(r.message)
         studio.draw()
@@ -142,6 +162,8 @@ def click(studio, e):
             studio.draw()
     elif r.kind == 'info':
         studio.status.set(r.message)
+        if len(studio.ios.traces) > before:
+            studio.draw()
 
 
 def select_node(studio, node):
@@ -150,8 +172,14 @@ def select_node(studio, node):
     path = Path(node.path) if node.path else None
     if path and path != studio.path and path in studio.mapping.values():
         item = next(i for i, p in studio.mapping.items() if p == path)
-        studio.files.selection_set(item)
-        studio.load()
+        studio._keep_preview = True          # show the code, keep the phone on the same screen
+        try:
+            studio.files.selection_set(item)
+            studio.load()
+        finally:
+            studio._keep_preview = False
+    if not studio.run:
+        design_panel.load(studio, node)
     if path == studio.path:
         ed = studio.editor
         ed.tag_remove('selection_node', '1.0', 'end')

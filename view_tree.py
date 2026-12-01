@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import re
 from swift_parser import parse, Node
+import swift_runtime as _rt
 
 MAX_DEPTH = 24
 SAMPLE_ROWS = 3
@@ -56,8 +57,11 @@ class Ref:
 @dataclass(frozen=True)
 class EnumCase:
     name: str
+    args: tuple = ()
 
     def __str__(self):
+        if self.args:
+            return '.' + self.name + '(' + ', '.join(show(a) for a in self.args) + ')'
         return '.' + self.name
 
 
@@ -86,6 +90,14 @@ def show(v):
         return str(v)
     if isinstance(v, list):
         return '[' + ', '.join(show(x) for x in v) + ']'
+    if isinstance(v, tuple):
+        return '(' + ', '.join(show(x) for x in v) + ')'
+    if isinstance(v, dict):
+        return '[' + ', '.join(show(k) + ': ' + show(x) for k, x in v.items()) + ']' if v else '[:]'
+    if isinstance(v, (set, frozenset)):
+        return 'Set([' + ', '.join(sorted(show(x) for x in v)) + '])'
+    if isinstance(v, str):
+        return v
     return str(v)
 
 
@@ -183,18 +195,29 @@ class TypeInfo:
                                 out.append((b.name, b, m, path))
         return out
 
+    def _index(self):
+        idx = self.__dict__.get('_idx')
+        if idx is None or idx[0] != len(self.decls):
+            props, funcs = {}, {}
+            for path, m in self.members():
+                if m.kind == 'var':
+                    for b in m.bindings:
+                        props.setdefault(b.name, (path, m, b))
+                elif m.kind == 'func' and m.body is not None:
+                    funcs.setdefault(m.name, []).append((path, m))
+            idx = self.__dict__['_idx'] = (len(self.decls), props, funcs)
+        return idx
+
     def property(self, name):
-        for path, m in self.members():
-            if m.kind == 'var':
-                for b in m.bindings:
-                    if b.name == name:
-                        return path, m, b
-        return None
+        return self._index()[1].get(name)
+
+    def functions(self, name):
+        return self._index()[2].get(name, ())
 
     def function(self, name, nargs=None):
         best = None
-        for path, m in self.members():
-            if m.kind == 'func' and m.name == name and m.body is not None:
+        for path, m in self.functions(name):
+            if True:
                 if nargs is None or len(m.params) == nargs:
                     return path, m
                 best = best or (path, m)
@@ -379,15 +402,20 @@ class Env:
     def child(self, **kw):
         e = Env(self.project, self.type, self.path, dict(self.values), self.state, self.instance, self.parent,
                 self.depth, self.via)
+        for k in ('self_value', 'struct_fields'):
+            if k in self.__dict__:
+                e.__dict__[k] = self.__dict__[k]
         e.__dict__.update(kw)
         return e
 
     def lookup(self, name):
         if name not in self.values and self.type is not None and name not in self._computing:
             prop = self.type.property(name)
-            if prop and prop[2].getter is not None and len(prop[2].getter) == 1:
-                st = prop[2].getter[0]
-                expr = st.expr if st.kind in ('expr_stmt', 'return') else None
+            getter = _getter_body(prop[2]) if prop else None
+            single = getter is not None and len(getter) == 1 and getter[0].kind in ('expr_stmt', 'return')
+            if single:
+                st = getter[0]
+                expr = st.expr
                 if expr is not None:
                     self._computing.add(name)
                     try:
@@ -397,6 +425,14 @@ class Env:
                         self._computing.discard(name)
                     if not is_unknown(v):
                         return v
+            elif getter and prop[0] is not None:
+                self._computing.add(name)
+                try:
+                    v = _rt.computed_property(self, prop)
+                finally:
+                    self._computing.discard(name)
+                if not is_unknown(v):
+                    return v
         if name in self.values:
             v = self.values[name]
             if isinstance(v, Ref):
@@ -418,11 +454,25 @@ class Env:
         return sf.text[node.start:node.end] if sf else ''
 
 
+def _getter_body(binding):
+    g = binding.getter
+    if g is None:
+        return None
+    return g.body if hasattr(g, 'body') and not isinstance(g, list) else g
+
+
 # ----------------------------------------------------------------- evaluation
+_EXTRA_KINDS = {'call', 'member', 'subscript', 'dict', 'tuple', 'closure', 'keypath', 'cast'}
+
+
 def evaluate(e, env):
     if e is None:
         return None
     k = e.kind
+    if k in _EXTRA_KINDS or (k == 'name' and e.name == 'self'):
+        r = _rt.eval_extra(e, env)
+        if r is not _rt.NO:
+            return r
     if k == 'string':
         out = []
         for part in e.parts:
@@ -430,10 +480,10 @@ def evaluate(e, env):
                 out.append(part[1])
             else:
                 src = part[1]
-                sub = parse(src)
+                sub = _rt._parse_expr(src)
                 v = Unknown(src)
-                if not sub.errors and len(sub.items) == 1 and sub.items[0].kind == 'expr_stmt':
-                    v = evaluate(sub.items[0].expr, env)
+                if sub is not None:
+                    v = evaluate(sub, env)
                 out.append(show(v) if not is_unknown(v) else Unknown(src).display())
         return ''.join(out)
     if k == 'number':
@@ -676,7 +726,15 @@ class Resolver:
                     key = instance + (n,)
                     if key not in self.state:
                         self.state[key] = evaluate(b.init, env)
+                        _register_env_object(self.state, self.state[key])
                     env.values[n] = Ref(key)
+                elif _constructs_object(b.init, self.project):
+                    # view models held without @StateObject still keep their identity in the preview
+                    key = instance + (n,)
+                    if not isinstance(self.state.get(key), _rt.ObjectRef):
+                        self.state[key] = evaluate(b.init, env)
+                        _register_env_object(self.state, self.state[key])
+                    env.values[n] = self.state[key]
                 else:
                     env.values[n] = evaluate(b.init, env)
             elif b.type and b.type.strip().endswith('?') and v.keyword == 'var':
@@ -688,7 +746,7 @@ class Resolver:
                     env.values[n] = None
             elif '@Environment' in wrapper or '@EnvironmentObject' in wrapper or '@Query' in wrapper or \
                     '@FetchRequest' in wrapper or '@ObservedObject' in wrapper or '@Bindable' in wrapper:
-                env.values[n] = Unknown(n)
+                env.values[n] = _environment_object(self.project, self.state, wrapper, b.type, n)
         for n, b, v, p in props:
             if ('@State' in ' '.join(v.attrs)) and n in given and not isinstance(env.values.get(n), Ref):
                 key = instance + (n,)
@@ -1223,6 +1281,14 @@ class Resolver:
                     n.chrome['tab'] = items
                 elif name == 'badge' and pos:
                     n.chrome['badge'] = show(evaluate(pos[0], env))
+            elif name in ('onAppear', 'task', 'onDisappear', 'refreshable'):
+                c = trailing.get(None) or args.get('perform') or args.get('action')
+                if c is not None:
+                    n.props.setdefault('lifecycle', []).append((name, c, env))
+            elif name in ('environmentObject', 'environment') and pos and pos[0] is not None and len(m.args) == 1:
+                v = evaluate(pos[0], env)
+                if isinstance(v, _rt.ObjectRef):
+                    self.state[('#env', v.type_name)] = v
             elif name == 'modifier' and pos and pos[0] is not None and pos[0].kind == 'call':
                 self.view_modifier_type(n, _callee_name(pos[0]), pos[0], env)
             else:
@@ -1376,6 +1442,12 @@ class Resolver:
                     v = evaluate(r, env) if r is not None else 8
                     if isinstance(v, (int, float)):
                         p['radius'] = v
+        elif name == 'offset':
+            a = {x.label: x.expr for x in n.modifiers[-1].args} if n.modifiers else {}
+            ox = evaluate(a['x'], env) if a.get('x') is not None else 0
+            oy = evaluate(a['y'], env) if a.get('y') is not None else 0
+            if isinstance(ox, (int, float)) and isinstance(oy, (int, float)):
+                p['offset'] = (ox, oy)
         elif name == 'opacity':
             v = evaluate(first, env) if first is not None else 1
             if isinstance(v, (int, float)):
@@ -1473,6 +1545,13 @@ def _chain_opacity(e, env):
 def _color_name(e):
     if e is None:
         return None
+    if e.kind == 'call' and _callee_name(e) == 'Color' and [a.label for a in e.args][:3] == ['red', 'green', 'blue']:
+        try:
+            rgb = [float(a.expr.value) for a in e.args[:3] if a.expr is not None and a.expr.kind == 'number']
+        except ValueError:
+            rgb = []
+        if len(rgb) == 3:
+            return '#' + ''.join('%02X' % max(0, min(255, round(x * 255))) for x in rgb)
     if e.kind == 'ternary':
         return _color_name(e.a)
     if e.kind == 'call' and _callee_name(e) == 'Color' and e.args and e.args[0].expr is not None and e.args[0].expr.kind == 'implicit_member':
@@ -1862,84 +1941,51 @@ BUILTIN_HANDLERS = {
 
 
 # ----------------------------------------------------------------- actions (run mode)
+def _constructs_object(expr, project):
+    """`Model()` / `Model(args)` where Model is a project class."""
+    if expr is None or expr.kind != 'call' or expr.callee.kind != 'name':
+        return False
+    info = project.types.get(expr.callee.name)
+    return bool(info and info.decls and info.decls[0][1].keyword in ('class', 'actor'))
+
+
+def _register_env_object(state, v):
+    if isinstance(v, _rt.ObjectRef):
+        state.setdefault(('#env', v.type_name), v)
+
+
+def _environment_object(project, state, wrapper, type_text, name):
+    """@EnvironmentObject / @Environment(Model.self) / @ObservedObject without a value:
+    use the app's shared instance, or create one if the class can be built with no arguments."""
+    tname = ''
+    m = re.search(r'@Environment\(\s*([A-Z][\w.]*)\.self', wrapper)
+    if m:
+        tname = m.group(1)
+    elif '@EnvironmentObject' in wrapper or '@ObservedObject' in wrapper or '@Bindable' in wrapper:
+        tname = (type_text or '').strip().rstrip('?!').split('<')[0].strip()
+    info = project.types.get(tname) if tname else None
+    if info is None or not info.decls or info.decls[0][1].keyword not in ('class', 'actor'):
+        return Unknown(name)
+    hit = state.get(('#env', info.name))
+    if isinstance(hit, _rt.ObjectRef):
+        return hit
+    try:
+        obj = _rt.Interpreter(project, state).construct(info, None, Env(project, state=state))
+    except Exception:
+        return Unknown(name)
+    if isinstance(obj, _rt.ObjectRef):
+        state[('#env', info.name)] = obj
+        return obj
+    return Unknown(name)
+
+
 def run_action(action, state, project=None):
-    """Interpret a Button/onTapGesture closure's simple state changes.
+    """Run a Button/onTapGesture closure against the preview state.
 
-    Supports `x = value`, `x.toggle()`, `x += n`, `x -= n`, `withAnimation { ... }`,
-    `if cond { ... } else { ... }`, `dismiss()`. Returns (changed, unsupported_lines, events).
-    Anything else is reported back, not executed.
+    Returns (changed, unsupported_lines, events). The full record of what ran
+    is available through swift_runtime.run_action (a Trace).
     """
-    closure, env = action
-    changed = False
-    unsupported = []
-    events = []
-    body = closure.body if closure.kind == 'closure' else None
-    if body is None:
-        # action: someFunction  — look up the function body on the type
-        if closure.kind in ('name', 'member') and env.type:
-            name = closure.name
-            f = env.type.function(name, 0)
-            if f:
-                body = f[1].body.body
-                env = env.child(path=f[0])
-        if body is None:
-            return False, [env.text(closure)], events
-
-    def assign(target, value):
-        nonlocal changed
-        name = target.name if target.kind == 'name' else (target.name if target.kind == 'member' and target.base.kind == 'name' and target.base.name == 'self' else None)
-        if name is None:
-            return False
-        ref = env.ref(name)
-        if state.get(ref.key, object()) != value:
-            state[ref.key] = value
-            changed = True
-        return True
-
-    def run(stmts, env_):
-        for st in stmts:
-            if st.kind == 'expr_stmt':
-                e = st.expr
-                if e.kind == 'binary' and e.op in ('=', '+=', '-=', '*='):
-                    v = evaluate(e.rhs, env_)
-                    if e.op != '=':
-                        cur = evaluate(e.lhs, env_)
-                        if isinstance(cur, (int, float)) and isinstance(v, (int, float)):
-                            v = {'+=': cur + v, '-=': cur - v, '*=': cur * v}[e.op]
-                        elif isinstance(cur, str) and isinstance(v, str) and e.op == '+=':
-                            v = cur + v
-                        else:
-                            unsupported.append(env_.text(st)); continue
-                    if is_unknown(v) or not assign(e.lhs, v):
-                        unsupported.append(env_.text(st))
-                    continue
-                if e.kind == 'call' and e.callee.kind == 'member' and e.callee.name == 'toggle' and not e.args:
-                    cur = evaluate(e.callee.base, env_)
-                    if isinstance(cur, bool) and assign(e.callee.base, not cur):
-                        continue
-                    unsupported.append(env_.text(st)); continue
-                if e.kind == 'call' and _callee_name(e) == 'withAnimation' and e.trailing:
-                    run(e.trailing[0][1].body, env_); continue
-                if e.kind == 'call' and e.callee.kind == 'name' and e.callee.name == 'dismiss' and not e.args:
-                    events.append('dismiss'); continue
-                if e.kind == 'call' and e.callee.kind == 'name' and env_.type:
-                    f = env_.type.function(e.callee.name, len(e.args))
-                    if f and not e.args and f[1].body is not None:
-                        run(f[1].body.body, env_); continue
-                unsupported.append(env_.text(st))
-            elif st.kind == 'if':
-                c = evaluate(st.conds[0].expr, env_) if st.conds and st.conds[0].kind == 'expr_cond' and len(st.conds) == 1 else Unknown('')
-                if isinstance(c, bool):
-                    if c:
-                        run(st.then.body, env_)
-                    elif st.orelse is not None:
-                        run([st.orelse] if st.orelse.kind == 'if' else st.orelse.body, env_)
-                else:
-                    unsupported.append(env_.text(st))
-            elif st.kind in ('return',):
-                return
-            else:
-                unsupported.append(env_.text(st))
-
-    run(body, env)
-    return changed, unsupported, events
+    trace = _rt.run_action(action, state, project)
+    changed = bool(trace.state_changes) or bool(trace.events)
+    unsupported = [e.text or e.title for e in trace.skipped]
+    return changed, unsupported, list(trace.events)

@@ -1,8 +1,40 @@
-VISUAL XCODE STUDIO v1.0 RC2 — Windows (ChatGPT RC1 + Claude engine/interface merge)
+VISUAL XCODE STUDIO v1.0 RC3 — Windows (ChatGPT RC1 + Claude engine/interface merge)
 Requires Python 3.10+ with Tkinter. Optional: Pillow (preview PNG export).
 Extract into a new folder and run START.bat. Release builds: GitHub Actions
 "Package Windows editor" builds, tests, installs/uninstalls, then publishes the
 installer and portable ZIP to GitHub Releases.
+
+WHAT RC3 ADDS (features brought over from SwiftUI Sim, rebuilt on this engine)
+* Swift runtime for Run mode (swift_runtime.py): taps run your real code —
+  view-model methods (ObservableObject, @Observable, @StateObject,
+  @EnvironmentObject, @Environment(Model.self)), functions with arguments,
+  closures passed in from parent views, structs (incl. mutating methods and
+  editing array elements), enums (switch self, raw values, associated values,
+  allCases), arrays/dictionaries/sets with filter/map/sorted/removeAll(where:)/
+  firstIndex/…, if/guard/switch/for/while, UserDefaults (in memory), print().
+  Previews now show real data from view models and computed properties.
+  Network, files and other device-only APIs are reported, never guessed.
+  Endless loops and runaway recursion are stopped.
+* What ran panel: every tap lists all the Swift it executed — the action, each
+  function it called (indented), closures from parent views, .onAppear/.task of
+  screens it opened, state changes old → new, print() output, device-only code.
+  "✎ edit" opens that code in the editor; older taps collapse (show ▸).
+* Inspect only (Run toolbar): a tap shows what it would run without running it.
+  Design mode shows the same for a selected button.
+* State panel: every live @State / view-model value; double-click to change it.
+* Console panel: print() output and warnings with File.swift:line links.
+* Reset state (Run toolbar) starts the app fresh; .onAppear/.task run when a
+  screen appears.
+* Editing code while running keeps the app's state and current screen; pushed
+  screens re-render from the edited code. The code the last tap ran is tinted in
+  the editor.
+* Design tab: edit the selected view's text, font size/weight, text and
+  background colour (named or custom RGB), padding, width × height, corner
+  radius, opacity and offset; ▲ Parent / ▼ Child selection. Drag a selected
+  view on the phone to move it (.offset), Shift-drag to resize (.frame). Changes
+  are written as ordinary SwiftUI modifiers in a sensible order, re-parsed before
+  they are accepted, applied to the working copy and undoable.
+* The renderer now draws .offset and Color(red:green:blue:).
 
 WHAT RC2 ADDS TO RC1
 * Real Swift parser (swift_lexer.py, swift_parser.py) with exact source

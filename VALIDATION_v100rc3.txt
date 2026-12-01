@@ -1,0 +1,47 @@
+VISUAL XCODE STUDIO v1.0 RC3 — VALIDATION
+
+Scope: features carried over from SwiftUI Sim v3 and rebuilt on Visual Xcode
+Studio's parser/renderer (swift_runtime.py, run_panels.py, design_edit.py,
+design_panel.py; changes in view_tree.py, preview_controller.py, ios_panel.py,
+ios_render.py, ui_shell.py).
+
+VERIFIED (automated, Linux)
+* Full test suite: 517 passed, 13 skipped (headless Tk stand-in for GUI wiring).
+* test_swift_runtime.py (13 tests) on tests_fixtures/RuntimeApp: view-model
+  methods and nested calls with trace depth, closures from parent views,
+  struct-in-array mutation, removeAll(where:), for…where, enum computed
+  properties and ternaries, switch with ranges/default, device-only code
+  reported, Inspect only changes nothing, .onAppear/.task once per screen,
+  @EnvironmentObject, mutating struct methods with default args, min(),
+  dict[key, default:] +=, UserDefaults, dismiss(), State panel editing,
+  endless loop and recursion stopped, original fixture untouched, editing
+  code while a pushed screen is open keeps state and re-renders it.
+* test_run_panels.py: What ran / State / Console tabs in the Studio window:
+  tap fills all three, ✎ edit and console links open the code, a link into
+  another file keeps the phone on its screen, older taps collapse/expand,
+  State edit, Inspect only, Reset state, Design-mode "Would run".
+* test_design_edit.py: modifiers added in order, replaced, removed; text label
+  edits with escaping; drag accumulates .offset, Shift-drag writes .frame;
+  unparseable results refused; .offset moves drawing not layout; Design tab
+  apply + reselect + drag + Shift-drag + parent selection + undo, original
+  untouched.
+* Real-project sweeps (13 projects, 690 views): render 0 failures; tapping all
+  5,028 actions plus lifecycle: 0 crashes (1,130 taps changed state);
+  design edits on 2,829 views: 2,826 applied cleanly, 3 refused (synthetic
+  body roots), 0 corrupted.
+
+TO BE VERIFIED ON WINDOWS CI
+* gui_ios_smoke.py with real Tk: Run tap → What ran text/links, Console,
+  State tree, ✎ edit selects code, Reset state, Design tab apply + undo.
+
+NOT VERIFIED
+* Manual use of the installed app (drag feel, colour picker dialog, tab layout
+  at different DPI settings).
+* The runtime is an interpreter, not Swift: async code runs immediately,
+  timers and network don't run, generics/protocol dispatch are approximate.
+  Anything it can't run is listed in What ran instead of guessed.
+
+PERFORMANCE
+* Previews now contain real data (view-model lists, static samples), so node
+  count across the corpus rose from 20.8k to 37.5k; render time per node is
+  unchanged (corpus render 10.1s → 15.3s).
